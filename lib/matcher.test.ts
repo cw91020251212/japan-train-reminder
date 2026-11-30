@@ -1,0 +1,299 @@
+import { describe, expect, it } from "vitest";
+import { buildLine, distanceM } from "./geo";
+import { answerAsk, initialState, step } from "./matcher";
+import { omeLine, omeStations } from "./ome-line";
+import { ATTRIBUTION, COVERAGE, lineFor, playbackFixes, searchStations, startMode } from "./catalog";
+
+const eastLine = buildLine([
+  { name: "A", lat: 35, lng: 139 },
+  { name: "B", lat: 35, lng: 139.012 },
+  { name: "C", lat: 35, lng: 139.024 },
+  { name: "D", lat: 35, lng: 139.036 },
+  { name: "E", lat: 35, lng: 139.048 },
+  { name: "F", lat: 35, lng: 139.06 },
+]);
+
+function atStation(index: number, atMs: number) {
+  const station = eastLine.stations[index];
+  return { lat: station.lat, lng: station.lng, accuracyM: 15, atMs };
+}
+
+describe("buffer alert", () => {
+  it("alerts once when the fix first enters the station two stops before the destination", () => {
+    let state = initialState();
+    const seen: string[] = [];
+    for (let i = 0; i < eastLine.stations.length; i++) {
+      const result = step(state, { fix: atStation(i, i * 1000), nowMs: i * 1000 }, eastLine, 5, 2);
+      state = result.state;
+      if (result.event.formal) seen.push(eastLine.stations[i].name);
+    }
+    expect(seen).toEqual(["D"]);
+    expect(state.formalLatched).toBe(true);
+    expect(state.here).toBe(5);
+  });
+
+  it("does not alert at the station three stops out", () => {
+    let state = initialState();
+    const atC = step(state, { fix: atStation(2, 0), nowMs: 0 }, eastLine, 5, 2);
+    expect(atC.event.formal).toBe(false);
+    expect(atC.state.here).toBe(2);
+  });
+
+  it("does not treat a teleport from the start to the destination as progress", () => {
+    let state = initialState();
+    state = step(state, { fix: atStation(0, 0), nowMs: 0 }, eastLine, 5, 2).state;
+    const jump = step(state, { fix: atStation(5, 1000), nowMs: 1000 }, eastLine, 5, 2);
+    expect(jump.event.formal).toBe(false);
+    expect(jump.event.arrived).toBe(false);
+    expect(jump.event.ask).toBe(true);
+    expect(jump.state.status).toBe("ask");
+    expect(jump.state.here).toBe(0);
+    expect(jump.state.cleared).toBeNull();
+  });
+});
+
+describe("failures", () => {
+  it("ignores a fix far off the corridor", () => {
+    let state = initialState();
+    state = step(state, { fix: atStation(0, 0), nowMs: 0 }, eastLine, 5, 2).state;
+    const off = step(
+      state,
+      { fix: { lat: 35.01, lng: eastLine.stations[1].lng, accuracyM: 15, atMs: 1000 }, nowMs: 1000 },
+      eastLine,
+      5,
+      2,
+    );
+    expect(off.state.here).toBe(0);
+    expect(off.event.formal).toBe(false);
+  });
+
+  it("marks wrong line after repeated precise off-corridor fixes and does not alert", () => {
+    let state = initialState();
+    let formal = false;
+    for (let i = 0; i < 6; i++) {
+      const result = step(
+        state,
+        {
+          fix: { lat: 35.008, lng: 139.01 + i * 0.002, accuracyM: 20, atMs: i * 1000 },
+          nowMs: i * 1000,
+        },
+        eastLine,
+        5,
+        2,
+      );
+      state = result.state;
+      formal = formal || result.event.formal;
+    }
+    expect(formal).toBe(false);
+    expect(state.status).toBe("wrong-line");
+  });
+
+  it("fires an early pause alert without marking the trigger station entered", () => {
+    const line = buildLine(eastLine.stations, [30, 30, 30, 30, 30]);
+    let state = initialState();
+    const fixes = playbackFixes(line, 200, 1000, 0);
+    let now = 0;
+    for (const fix of fixes) {
+      now = fix.atMs;
+      const result = step(state, { fix, nowMs: now }, line, 5, 2);
+      state = result.state;
+      if (state.cleared === 2) break;
+    }
+    expect(state.cleared).toBe(2);
+    const paused = step(state, { nowMs: now + 31_000 }, line, 5, 2);
+    expect(paused.state.status).toBe("paused");
+    expect(paused.event.early).toBe(true);
+    expect(paused.state.here).not.toBe(3);
+    expect(paused.event.formal).toBe(false);
+    expect(paused.event.ask).toBe(false);
+  });
+
+  it("does not advance the station when the stored gap runs out", () => {
+    let state = initialState();
+    state = step(state, { fix: atStation(3, 0), nowMs: 0 }, eastLine, 5, 2).state;
+    expect(state.here).toBe(3);
+    const later = step(state, { nowMs: 400_000 }, eastLine, 5, 2);
+    expect(later.state.here).toBe(3);
+    expect(later.state.cleared).toBeNull();
+    expect(later.event.formal).toBe(false);
+  });
+
+  it("does not mark stations passed from a stale fix or a missing fix", () => {
+    let state = initialState();
+    state = step(state, { fix: atStation(0, 0), nowMs: 0 }, eastLine, 5, 2).state;
+    const stale = step(
+      state,
+      { fix: { ...atStation(3, 1_000), atMs: 1_000 - 60_000 }, nowMs: 1_000 },
+      eastLine,
+      5,
+      2,
+    );
+    expect(stale.state.here).toBe(0);
+    expect(stale.state.cleared).toBeNull();
+    expect(stale.event.formal).toBe(false);
+    expect(stale.event.ask).toBe(false);
+    const missing = step(stale.state, { nowMs: 2_000 }, eastLine, 5, 2);
+    expect(missing.state.here).toBe(0);
+    expect(missing.state.cleared).toBeNull();
+    expect(missing.event.ask).toBe(false);
+  });
+
+  it("asks instead of guessing after the gap crosses two stations", () => {
+    const line = buildLine(eastLine.stations, [30, 30, 30, 30, 30]);
+    let state = initialState();
+    state = step(state, { fix: atStation(0, 0), nowMs: 0 }, line, 5, 2).state;
+    const jumped = step(state, { fix: atStation(2, 5_000), nowMs: 5_000 }, line, 5, 2);
+    expect(jumped.event.ask).toBe(true);
+    expect(jumped.state.status).toBe("ask");
+    expect(jumped.state.here).toBe(0);
+    expect(jumped.state.cleared).toBeNull();
+    expect(jumped.event.formal).toBe(false);
+
+    const timed = step(state, { nowMs: 61_000 }, line, 5, 2);
+    expect(timed.event.ask).toBe(true);
+    expect(timed.state.here).toBe(0);
+    expect(timed.state.cleared).toBeNull();
+    expect(timed.event.early).toBe(false);
+
+    const notYet = answerAsk(jumped.state, "not-yet", 6_000, line);
+    expect(notYet.cleared).toBeNull();
+    expect(notYet.here).toBe(0);
+    expect(notYet.status).toBe("paused");
+    const quiet = step(notYet, { nowMs: 7_000 }, line, 5, 2);
+    expect(quiet.event.ask).toBe(false);
+
+    const passed = answerAsk(jumped.state, "passed-next", 6_000, line);
+    expect(passed.cleared).toBe(0);
+    expect(passed.here).toBe(0);
+    expect(passed.status).toBe("paused");
+
+    const wrong = answerAsk(jumped.state, "wrong-train", 6_000, line);
+    expect(wrong.status).toBe("wrong-line");
+    expect(wrong.cleared).toBeNull();
+  });
+});
+
+describe("Ome slice", () => {
+  it("keeps station buffers from overlapping", () => {
+    for (let i = 1; i < omeLine.chainageM.length; i++) {
+      const gap = omeLine.chainageM[i] - omeLine.chainageM[i - 1];
+      expect(gap).toBeGreaterThan(1000);
+      expect(omeLine.radiusM[i - 1] + omeLine.radiusM[i]).toBeLessThan(gap);
+    }
+  });
+
+  it("playback from Fussa toward Ome alerts on entering Kabe and not before", () => {
+    const fixes = playbackFixes(omeLine, 200, 2000, 1_700_000_000_000);
+    let state = initialState();
+    const alerts: number[] = [];
+    for (const fix of fixes) {
+      const before = state.formalLatched;
+      const result = step(state, { fix, nowMs: fix.atMs }, omeLine, 5, 2);
+      state = result.state;
+      if (result.event.formal && !before) {
+        alerts.push(fix.atMs);
+        const kabe = omeStations[3];
+        expect(distanceM(fix, kabe)).toBeLessThanOrEqual(250);
+        expect(state.here).toBe(3);
+      }
+    }
+    expect(alerts).toHaveLength(1);
+    expect(state.arrived).toBe(true);
+    expect(state.here).toBe(5);
+  });
+});
+
+describe("station pick", () => {
+  it("returns name, company, and line, and keeps same names apart", () => {
+    expect(searchStations("")).toEqual([]);
+    const rows = searchStations("新宿").filter((row) => row.name === "新宿");
+    expect(rows.length).toBeGreaterThanOrEqual(2);
+    expect(new Set(rows.map((row) => row.company + row.line)).size).toBe(rows.length);
+    expect(rows.find((row) => row.line === "山手線")?.rideable).toBe(false);
+    expect(rows.find((row) => row.line.includes("丸ノ内"))?.rideable).toBe(false);
+    expect(rows.find((row) => row.line === "中央線")?.rideable).toBe(false);
+    const kabe = searchStations("河辺").filter((row) => row.name === "河辺");
+    expect(kabe).toEqual([
+      expect.objectContaining({
+        name: "河辺",
+        company: "東日本旅客鉄道",
+        line: "青梅線",
+        rideable: true,
+        lineIndex: 3,
+      }),
+    ]);
+  });
+
+  it("keeps the N02 Fussa–Ome path auto and alerts at 河辺", () => {
+    const dest = searchStations("青梅").find((row) => row.name === "青梅" && row.line === "青梅線");
+    expect(dest?.rideable).toBe(true);
+    expect(dest?.lineIndex).toBe(5);
+    const line = lineFor(dest!.pathId!);
+    expect(line).not.toBeNull();
+    expect(line!.stations.map((station) => station.name)).toEqual(["福生", "羽村", "小作", "河辺", "東青梅", "青梅"]);
+    for (let i = 1; i < line!.chainageM.length; i++) expect(line!.chainageM[i]).toBeGreaterThan(line!.chainageM[i - 1]);
+    const west = searchStations("宮ノ平").find((row) => row.line === "青梅線");
+    expect(west).toMatchObject({ rideable: false, reason: "tunnel" });
+    expect(searchStations("奥多摩").find((row) => row.line === "青梅線")?.reason).toBe("tunnel");
+    expect(ATTRIBUTION).toContain("CC BY 4.0");
+    expect(ATTRIBUTION).toContain("国土交通省");
+    expect(COVERAGE.counts.A).toBeGreaterThan(0);
+    expect(COVERAGE.counts.reasons.subway).toBeGreaterThan(0);
+    expect(COVERAGE.counts.reasons.tunnel).toBe(1);
+
+    const fixes = playbackFixes(line!, 200, 2000, 1_700_000_000_000);
+    let state = initialState();
+    const alerts: number[] = [];
+    for (const fix of fixes) {
+      const before = state.formalLatched;
+      const result = step(state, { fix, nowMs: fix.atMs }, line!, 5, 2);
+      state = result.state;
+      if (result.event.formal && !before) {
+        alerts.push(fix.atMs);
+        expect(distanceM(fix, line!.stations[3])).toBeLessThanOrEqual(250);
+        expect(state.here).toBe(3);
+      }
+    }
+    expect(alerts).toHaveLength(1);
+    expect(state.arrived).toBe(true);
+    expect(state.here).toBe(5);
+  });
+
+  it("lets a dense Yamanote trip alert two stops out only as a warned start", () => {
+    const dest = searchStations("目黒").find((row) => row.name === "目黒" && row.line === "山手線");
+    expect(dest?.rideable).toBe(false);
+    expect(dest?.reason).toBe("dense");
+    expect(startMode(dest!)).toBe("warn");
+    const parallel = searchStations("東中野").find((row) => row.name === "東中野" && row.line === "中央線");
+    expect(parallel?.reason).toBe("parallel");
+    expect(startMode(parallel!)).toBe("warn");
+    const line = lineFor(dest!.pathId!);
+    expect(line!.stations.map((station) => station.name)).toEqual(["品川", "大崎", "五反田", "目黒"]);
+    const fixes = playbackFixes(line!, 50, 2000, 1_700_000_000_000);
+    let state = initialState();
+    let alerts = 0;
+    for (const fix of fixes) {
+      const result = step(state, { fix, nowMs: fix.atMs }, line!, dest!.lineIndex!, 2);
+      state = result.state;
+      if (result.event.formal) {
+        alerts += 1;
+        expect(state.here).toBe(dest!.lineIndex! - 2);
+      }
+    }
+    expect(alerts).toBe(1);
+    expect(state.arrived).toBe(true);
+    expect(state.here).toBe(dest!.lineIndex);
+  });
+
+  it("keeps subway, tunnel, and short rows from starting", () => {
+    const metro = searchStations("新宿").find((row) => row.line.includes("丸ノ内") && row.name === "新宿");
+    expect(metro).toMatchObject({ reason: "subway", rideable: false, pathId: null });
+    expect(metro?.lineIndex).toEqual(expect.any(Number));
+    expect(startMode(metro!)).toBe("blocked");
+    const west = searchStations("奥多摩").find((row) => row.line === "青梅線");
+    expect(startMode(west!)).toBe("blocked");
+    const keio = searchStations("新宿").find((row) => row.line === "京王線" && row.name === "新宿");
+    expect(keio?.grade).toBe("A");
+    expect(startMode(keio!)).toBe("blocked");
+  });
+});

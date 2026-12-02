@@ -1,0 +1,9 @@
+Browser-local Japanese OCR models: PP-OCRv5 mobile (Chinese/English/Japanese)
+Detector: https://huggingface.co/snowfluke/ppu-paddle-ocr-models/resolve/main/detection/PP-OCRv5_mobile_det_infer.onnx
+Recognizer: https://huggingface.co/snowfluke/ppu-paddle-ocr-models/resolve/main/recognition/PP-OCRv5_mobile_rec_infer.onnx
+Matching ordered dictionary: https://huggingface.co/snowfluke/ppu-paddle-ocr-models/resolve/main/recognition/ppocrv5_dict.txt
+Model mirror: https://github.com/PT-Perkasa-Pilar-Utama/ppu-paddle-ocr-models (Apache-2.0)
+Upstream: https://github.com/PaddlePaddle/PaddleOCR (Apache-2.0)
+Wrapper: ppu-paddle-ocr 6.7.1 https://github.com/PT-Perkasa-Pilar-Utama/ppu-paddle-ocr (MIT)
+Runtime: onnxruntime-web 1.29.0 https://github.com/microsoft/onnxruntime (MIT)
+Fetched 2026-12-01. Only model/runtime assets are fetched; no ticket images are uploaded.

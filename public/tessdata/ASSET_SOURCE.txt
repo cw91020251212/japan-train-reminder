@@ -1,0 +1,6 @@
+Japanese Tesseract language model.
+
+- Source: https://github.com/tesseract-ocr/tessdata_fast/blob/main/jpn.traineddata
+- The upstream model is Apache-2.0; see LICENSE in this directory.
+- jpn.traineddata.gz is gzip-compressed from the upstream file. Tesseract.js downloads it from this app's own /tessdata path.
+- The fast model is a speed/accuracy compromise; review OCR output before choosing any station.

@@ -1,0 +1,193 @@
+import { CATALOG, lineFor, searchStationsExact, stationsOnPath, type CatalogStation } from "./catalog";
+import { pointAtChainage, type LineGeom, type LineVertex } from "./geo";
+import type { OcrMatch } from "./ocr-match";
+
+export type JourneyOption = {
+  key: string;
+  origin: CatalogStation;
+  destination: CatalogStation;
+  /** Oriented, clipped infrastructure geometry, including non-calling stations. */
+  baseLine: LineGeom;
+  rows: CatalogStation[];
+  direction: "forward" | "reverse";
+  officialStops: string[] | null;
+  serviceName: string | null;
+};
+
+export type JourneyProposal = {
+  originName: string | null;
+  destinationName: string | null;
+  options: JourneyOption[];
+  reason: "need-origin" | "need-destination" | "same-station" | "coverage-unavailable" | "service-does-not-stop" | null;
+};
+
+export type TicketJourney = {
+  option: JourneyOption;
+  /** Calling stations in travel order; vertices still contain the full track shape. */
+  line: LineGeom;
+  rows: CatalogStation[];
+  destinationIndex: number;
+  triggerIndex: number;
+  startMode: "auto" | "warn" | "blocked";
+  stopProof: "official" | "user-confirmed";
+};
+
+// Physical station order and service patterns (not an individual train timetable):
+// https://travel.jr-central.co.jp/plan/tokushu/shinkansen/station/
+// https://www.jre-travel.com/article/00320/
+const TOKAIDO = [
+  "東京", "品川", "新横浜", "小田原", "熱海", "三島", "新富士", "静岡", "掛川",
+  "浜松", "豊橋", "三河安城", "名古屋", "岐阜羽島", "米原", "京都", "新大阪",
+];
+const NOZOMI = new Set(["東京", "品川", "新横浜", "名古屋", "京都", "新大阪"]);
+const SHINKANSEN_LINES = new Set(["東海道新幹線", "山陽新幹線"]);
+const originalById = new Map(CATALOG.map((row) => [row.id, row]));
+const LEAD_STOPS = 2;
+
+function serviceFamily(name: string | null): "kodama" | "hikari" | "nozomi" | null {
+  // A complete train name only: OCR fragments, prose and fares never identify a service.
+  const match = name?.normalize("NFKC").trim().match(/^(KODAMA|こだま|HIKARI|ひかり|NOZOMI|のぞみ)\s*\d{1,4}\s*号?$/iu);
+  if (!match) return null;
+  const family = match[1].toUpperCase();
+  return family === "KODAMA" || family === "こだま" ? "kodama"
+    : family === "HIKARI" || family === "ひかり" ? "hikari" : "nozomi";
+}
+
+/** Select stations without replacing the intervening railway shape by station chords. */
+function selectGeometry(source: LineGeom, indices: number[]): LineGeom | null {
+  const vertices = source.vertices;
+  if (indices.length < 2 || !vertices || vertices.length < 2) return null;
+  const first = indices[0];
+  const last = indices[indices.length - 1];
+  const sign = last > first ? 1 : -1;
+  if (indices.some((index, i) => !Number.isInteger(index) || index < 0 || index >= source.stations.length ||
+      (i > 0 && sign * (index - indices[i - 1]) <= 0))) return null;
+  if (source.chainageM.length !== source.stations.length || source.radiusM.length !== source.stations.length ||
+      source.gapSeconds.length !== source.stations.length - 1 ||
+      source.chainageM.some((c, i) => !Number.isFinite(c) || (i > 0 && c <= source.chainageM[i - 1])) ||
+      source.radiusM.some((r) => !Number.isFinite(r) || r <= 0) ||
+      source.gapSeconds.some((gap) => !Number.isFinite(gap) || gap <= 0) ||
+      vertices.some((v, i) => !Number.isFinite(v.lat) || !Number.isFinite(v.lng) || !Number.isFinite(v.alongM) ||
+        (i > 0 && v.alongM <= vertices[i - 1].alongM))) return null;
+
+  const start = source.chainageM[first];
+  const end = source.chainageM[last];
+  const low = Math.min(start, end);
+  const high = Math.max(start, end);
+  if (low < vertices[0].alongM || high > vertices[vertices.length - 1].alongM) return null;
+  const middle = vertices.filter((v) => v.alongM > low && v.alongM < high);
+  if (sign < 0) middle.reverse();
+  const oriented: LineVertex[] = [
+    { ...pointAtChainage(source, start), alongM: 0 },
+    ...middle.map((v) => ({ ...v, alongM: sign * (v.alongM - start) })),
+    { ...pointAtChainage(source, end), alongM: high - low },
+  ];
+  const chainageM = indices.map((index) => sign * (source.chainageM[index] - start));
+  const radiusM = indices.map((index, i) => {
+    const before = i > 0 ? chainageM[i] - chainageM[i - 1] : Infinity;
+    const after = i < indices.length - 1 ? chainageM[i + 1] - chainageM[i] : Infinity;
+    return Math.min(source.radiusM[index], 250, 0.35 * Math.min(before, after));
+  });
+  // These remain inherited static estimates, aggregated across skipped physical stations.
+  // Ticket dates/times (including historical KODAMA 663) never drive the matcher clock.
+  const gapSeconds = indices.slice(0, -1).map((index, i) => {
+    const next = indices[i + 1];
+    return source.gapSeconds.slice(Math.min(index, next), Math.max(index, next)).reduce((sum, gap) => sum + gap, 0);
+  });
+  return { stations: indices.map((index) => ({ ...source.stations[index] })), chainageM, radiusM, gapSeconds, vertices: oriented };
+}
+
+export function proposeTicketJourneys(ticket: OcrMatch, destinationOverride?: string): JourneyProposal {
+  const originName = ticket.departureStation;
+  const destinationName = destinationOverride === undefined ? ticket.arrivalStation : destinationOverride.trim() || null;
+  const proposal: JourneyProposal = { originName, destinationName, options: [], reason: null };
+  if (!originName) return { ...proposal, reason: "need-origin" };
+  if (!destinationName) return { ...proposal, reason: "need-destination" };
+  if (originName === destinationName) return { ...proposal, reason: "same-station" };
+
+  const serviceName = ticket.ticketKind === "fare-zone" ? null : ticket.trainName;
+  const family = serviceFamily(serviceName);
+  let serviceDoesNotStop = false;
+  for (const origin of searchStationsExact(originName)) {
+    if (!origin.pathId || origin.lineIndex === null || (family && !SHINKANSEN_LINES.has(origin.line))) continue;
+    for (const destination of searchStationsExact(destinationName)) {
+      if (destination.pathId !== origin.pathId || destination.company !== origin.company || destination.line !== origin.line ||
+          destination.lineIndex === null || destination.lineIndex === origin.lineIndex) continue;
+      const source = lineFor(origin.pathId);
+      if (!source) continue;
+      const pathRows = stationsOnPath(origin.pathId);
+      // Only exact, complete station-to-geometry alignment can supply an ordered journey.
+      if (pathRows.length !== source.stations.length || pathRows.some((row, index) =>
+        row.lineIndex !== index || row.name !== source.stations[index].name || row.company !== origin.company || row.line !== origin.line)) continue;
+      if (pathRows[origin.lineIndex]?.id !== origin.id || pathRows[destination.lineIndex]?.id !== destination.id) continue;
+      const direction = destination.lineIndex > origin.lineIndex ? "forward" : "reverse";
+      const sign = direction === "forward" ? 1 : -1;
+      const indices: number[] = [];
+      for (let index = origin.lineIndex; ; index += sign) {
+        indices.push(index);
+        if (index === destination.lineIndex) break;
+      }
+      const baseLine = selectGeometry(source, indices);
+      if (!baseLine) continue;
+      const rows = indices.map((index, localIndex) => ({ ...pathRows[index], lineIndex: localIndex }));
+      let officialStops: string[] | null = null;
+      if (family && family !== "hikari" && origin.line === "東海道新幹線") {
+        const from = TOKAIDO.indexOf(origin.name);
+        const to = TOKAIDO.indexOf(destination.name);
+        const physical = from >= 0 && to >= 0 ? TOKAIDO.slice(Math.min(from, to), Math.max(from, to) + 1) : [];
+        if (from > to) physical.reverse();
+        if (physical.length === rows.length && physical.every((name, index) => name === rows[index].name)) {
+          if (family === "nozomi" && (!NOZOMI.has(origin.name) || !NOZOMI.has(destination.name))) {
+            serviceDoesNotStop = true;
+            continue;
+          }
+          officialStops = family === "kodama" ? physical : physical.filter((name) => NOZOMI.has(name));
+        }
+      }
+      proposal.options.push({
+        key: `${origin.id}->${destination.id}`,
+        origin: { ...origin }, destination: { ...destination }, baseLine, rows, direction, officialStops, serviceName,
+      });
+    }
+  }
+  if (!proposal.options.length) proposal.reason = serviceDoesNotStop ? "service-does-not-stop" : "coverage-unavailable";
+  return proposal;
+}
+
+export function buildTicketJourney(
+  option: JourneyOption,
+  confirmation?: { allStops?: boolean; stopNames?: string[] },
+): TicketJourney | null {
+  const names = option.officialStops ?? confirmation?.stopNames ??
+    (confirmation?.allStops ? option.baseLine.stations.map((station) => station.name) : undefined);
+  if (!names || names.length < LEAD_STOPS + 1 || new Set(names).size !== names.length ||
+      names[0] !== option.origin.name || names[names.length - 1] !== option.destination.name) return null;
+  const indices = names.map((name) => option.baseLine.stations.findIndex((station) => station.name === name));
+  if (indices[0] !== 0 || indices[indices.length - 1] !== option.baseLine.stations.length - 1 ||
+      indices.some((index, i) => index < 0 || (i > 0 && index <= indices[i - 1]))) return null;
+  if (option.rows.length !== option.baseLine.stations.length || option.rows.some((row, index) => row.name !== option.baseLine.stations[index].name)) return null;
+  const line = selectGeometry(option.baseLine, indices);
+  if (!line) return null;
+
+  // Evaluate ORIGINAL geometry grades over the whole corridor, even at skipped calls.
+  // A reverse journey's destination may have raw index 0 or 1: that is not a GPS failure.
+  let startMode: TicketJourney["startMode"] = "auto";
+  for (const row of option.rows) {
+    const original = originalById.get(row.id);
+    if (!original || original.pathId === null || original.lineIndex === null ||
+        original.pathId !== option.origin.pathId || original.company !== option.origin.company || original.line !== option.origin.line ||
+        original.grade === "C" ||
+        !(original.grade === "A" && original.reason === "auto" && original.rideable ||
+          original.grade === "B" && (original.reason === "dense" || original.reason === "parallel"))) {
+      startMode = "blocked";
+      break;
+    }
+    if (original.grade === "B") startMode = "warn";
+  }
+  const destinationIndex = names.length - 1;
+  return {
+    option, line, rows: indices.map((index, localIndex) => ({ ...option.rows[index], lineIndex: localIndex })),
+    destinationIndex, triggerIndex: destinationIndex - LEAD_STOPS, startMode,
+    stopProof: option.officialStops ? "official" : "user-confirmed",
+  };
+}

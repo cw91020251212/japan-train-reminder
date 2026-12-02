@@ -1,0 +1,6 @@
+Tesseract.js browser assets, bundled for local same-origin OCR.
+
+- Tesseract.js 5.1.1 worker: worker.min.js
+- Tesseract.js Core 5.1.1: all wasm.js + wasm variants are copied from node_modules/tesseract.js-core.
+- Apache-2.0 licenses are included in this directory.
+- Core directory is passed as /tesseract so Tesseract.js can choose a compatible SIMD/non-SIMD build.

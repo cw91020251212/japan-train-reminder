@@ -1,0 +1,8 @@
+ONNX Runtime Web 1.29.0
+Source package: https://www.npmjs.com/package/onnxruntime-web
+Upstream source: https://github.com/microsoft/onnxruntime
+License: MIT; official text https://raw.githubusercontent.com/microsoft/onnxruntime/main/LICENSE
+
+The matching ort-wasm-simd-threaded.mjs and .wasm files are copied from node_modules/onnxruntime-web/dist/.
+Browser OCR uses the ordinary WASM-only runtime, not JSEP or WebGPU. It runs in one local Worker thread and does not require cross-origin isolation.
+Photo bytes stay in browser memory; only model/runtime assets are downloaded from this site's origin.

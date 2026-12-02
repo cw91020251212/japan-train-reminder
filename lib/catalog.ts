@@ -66,16 +66,30 @@ export function sameNameRows(name: string): CatalogStation[] {
   return CATALOG.filter((station) => station.name === name);
 }
 
+/** Exact OCR matches are not truncated; same-name rows still need confirmation. */
+export function searchStationsExact(name: string): CatalogStation[] {
+  return sameNameRows(name.trim());
+}
+
+export function stationSearchHasMore(query: string): boolean {
+  const q = query.trim();
+  if (!q) return false;
+  let count = 0;
+  for (const station of CATALOG) {
+    if (station.name.includes(q) && ++count > SEARCH_CAP) return true;
+  }
+  return false;
+}
+
 export function searchStations(query: string): CatalogStation[] {
   const q = query.trim();
   if (!q) return [];
-  const hits: CatalogStation[] = [];
-  for (const station of CATALOG) {
-    if (!station.name.includes(q)) continue;
-    hits.push(station);
-    if (hits.length >= SEARCH_CAP) break;
-  }
-  return hits;
+  return CATALOG.filter((station) => station.name.includes(q))
+    .sort((a, b) => {
+      const rank = (station: CatalogStation) => station.name === q ? 0 : station.name.startsWith(q) ? 1 : 2;
+      return rank(a) - rank(b) || a.name.localeCompare(b.name, "ja") || a.company.localeCompare(b.company, "ja") || a.line.localeCompare(b.line, "ja");
+    })
+    .slice(0, SEARCH_CAP);
 }
 
 export function lineFor(pathId: string): LineGeom | null {

@@ -8,11 +8,14 @@ import {
   playbackFixes,
   sameNameRows,
   searchStations,
+  searchStationsExact,
+  stationSearchHasMore,
   startMode,
   stationsOnPath,
   type CatalogStation,
 } from "../lib/catalog";
-import { applyOcrText } from "../lib/ocr-match";
+import { applyOcrText, ticketServiceLines } from "../lib/ocr-match";
+import { recognizeStationPhoto } from "../lib/recognize-photo";
 import type { LineGeom } from "../lib/geo";
 import {
   formatCountdown,
@@ -29,8 +32,10 @@ import { REASON_LABEL } from "../lib/grade";
 import { answerAsk, initialState, nextPassedIndex, step, type AskAnswer, type MatcherState, type StepEvent } from "../lib/matcher";
 import { shouldRaiseNotification } from "../lib/notify";
 import { planTransfer } from "../lib/transfer";
+import type { TicketJourney } from "../lib/journey";
 import LineMap from "./LineMap";
 import RouteFlow from "./RouteFlow";
+import TicketJourneyPanel, { type TicketStartKind } from "./TicketJourneyPanel";
 
 const LEAD = 2;
 
@@ -91,6 +96,7 @@ export default function TripApp() {
   const [gpsMeta, setGpsMeta] = useState<string | null>(null);
   const [ack, setAck] = useState(false);
   const [transferOn, setTransferOn] = useState(false);
+  const [transferAck, setTransferAck] = useState(false);
   const [rideQuery, setRideQuery] = useState("");
   const [riding, setRiding] = useState<CatalogStation | null>(null);
   const [transferStop, setTransferStop] = useState<CatalogStation | null>(null);
@@ -103,12 +109,21 @@ export default function TripApp() {
   const [changedAgain, setChangedAgain] = useState(false);
   const [ocrNote, setOcrNote] = useState<string | null>(null);
   const [ocrBusy, setOcrBusy] = useState(false);
+  const [ocrProgress, setOcrProgress] = useState(0);
+  const ocrAbortRef = useRef<AbortController | null>(null);
+  const [ocrExactName, setOcrExactName] = useState<string | null>(null);
+  const [ocrResult, setOcrResult] = useState<ReturnType<typeof applyOcrText> | null>(null);
+  const [activeTicketJourney, setActiveTicketJourney] = useState<TicketJourney | null>(null);
+  const journeyPanelRef = useRef<HTMLDivElement>(null);
   const [notifyPerm, setNotifyPerm] = useState<NotificationPermission | "unsupported">("default");
+  const [screenSaverOpen, setScreenSaverOpen] = useState(false);
   const confirmRef = useRef<HTMLElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const timerRef = useRef<number | null>(null);
+  const idleTimerRef = useRef<number | null>(null);
+  const wakeLockRef = useRef<WakeLockSentinel | null>(null);
   const watchRef = useRef<number | null>(null);
   const sessionRef = useRef(0);
   const matcherRef = useRef(matcher);
@@ -117,7 +132,15 @@ export default function TripApp() {
   const resumeGpsRef = useRef<() => void>(() => {});
   modeRef.current = mode;
 
-  const results = useMemo(() => searchStations(query), [query]);
+  const ocrLines = ocrExactName ? ticketServiceLines(ocrResult?.trainName ?? null) : null;
+  const results = useMemo(
+    () => {
+      const rows = ocrExactName ? searchStationsExact(ocrExactName) : searchStations(query);
+      const lines = ocrExactName ? ticketServiceLines(ocrResult?.trainName ?? null) : null;
+      return lines ? rows.filter((station) => lines.includes(station.line)) : rows;
+    },
+    [ocrExactName, query, ocrResult?.trainName],
+  );
   const plan = selected && transferOn
     ? planTransfer({
         destination: selected,
@@ -132,20 +155,21 @@ export default function TripApp() {
       })
     : null;
   const target = !selected ? null : !transferOn ? selected : plan && "target" in plan ? plan.target : null;
-  const line = useMemo(() => (target?.pathId ? lineFor(target.pathId) : null), [target]);
-  const destinationIndex = target?.lineIndex ?? null;
-  const starting = target ? startMode(target) : "blocked";
-  const canRun = starting === "auto" || (starting === "warn" && ack);
+  const line = useMemo(() => activeTicketJourney?.line ?? (target?.pathId ? lineFor(target.pathId) : null), [activeTicketJourney, target]);
+  const destinationIndex = activeTicketJourney?.destinationIndex ?? target?.lineIndex ?? null;
+  const starting = activeTicketJourney?.startMode ?? (target ? startMode(target) : "blocked");
+  const hasUnverifiedTransfer = Boolean(transferOn && plan && "target" in plan && plan.kind !== "direct");
+  const canRun = (starting === "auto" || (starting === "warn" && ack)) && (!hasUnverifiedTransfer || transferAck) && !ocrResult;
   const manualRows = useMemo(
-    () => (target && isManualReason(target.reason) ? manualStations(CATALOG, target) : []),
-    [target],
+    () => activeTicketJourney?.rows ?? (target && isManualReason(target.reason) ? manualStations(CATALOG, target) : []),
+    [activeTicketJourney, target],
   );
   const manualNames = manualRows.map((stop) => stop.name);
   const manualOk =
-    !!target &&
-    isManualReason(target.reason) &&
+    (!!activeTicketJourney || (!!target && isManualReason(target.reason))) &&
     destinationIndex !== null &&
     canManualDestination(destinationIndex, manualRows.length, LEAD);
+  const canManualStart = manualOk && (!hasUnverifiedTransfer || transferAck);
   const legKind = plan?.kind === "to-transfer" || plan?.kind === "to-second-transfer" ? "transfer" : "destination";
   const rideResults = useMemo(() => searchStations(rideQuery), [rideQuery]);
   const secondResults = useMemo(() => searchStations(secondQuery), [secondQuery]);
@@ -171,6 +195,7 @@ export default function TripApp() {
     setSecondStop(null);
     setChangedAgain(false);
     setAck(false);
+    setTransferAck(false);
   }
   const triggerIndex = destinationIndex !== null && destinationIndex >= LEAD ? destinationIndex - LEAD : null;
   const passIndex = line ? nextPassedIndex(matcher, line.stations.length) : null;
@@ -185,8 +210,15 @@ export default function TripApp() {
 
   async function onPhoto(file: File | undefined) {
     if (!file || ocrBusy) return;
+    const controller = new AbortController();
+    ocrAbortRef.current = controller;
     setOcrBusy(true);
-    setOcrNote("正在這部裝置上辨識。相片只留在記憶體，不上傳、不儲存。");
+    setOcrProgress(0);
+    setOcrResult(null);
+    setActiveTicketJourney(null);
+    setQuery("");
+    setOcrExactName(null);
+    setOcrNote("準備相片。相片只留在記憶體，不上傳、不儲存。");
     stopMoving();
     setMode("idle");
     setSelected(null);
@@ -194,23 +226,47 @@ export default function TripApp() {
     resetMatcher();
     setBanner(null);
     try {
-      const { recognizeStationPhoto } = await import("../lib/recognize-photo");
-      const text = await recognizeStationPhoto(file);
-      const applied = applyOcrText(text);
+      const applied = await recognizeStationPhoto(file, {
+        signal: controller.signal,
+        onProgress: ({ stage, percent }) => {
+          if (ocrAbortRef.current !== controller || controller.signal.aborted) return;
+          setOcrProgress(percent);
+          setOcrNote(stage);
+        },
+      });
+      if (ocrAbortRef.current !== controller || controller.signal.aborted) return;
       setQuery(applied.query);
+      setOcrExactName(applied.query || null);
+      setOcrResult(applied);
       setSelected(applied.selected);
       setOcrNote(
-        applied.query
-          ? `辨識到「${applied.query}」。請在下面點站名、公司、路線。辨識錯了也不會自動開始。`
-          : "認不出站名。請改打字，或再拍一張。",
+        applied.ticketKind === "fare-zone"
+          ? applied.fareZoneText?.includes("未讀清")
+            ? "已保留金額票的上車站。區間字樣未讀清，票價不決定目的站；補落車站後會接成行程。"
+            : "已保留金額票的上車站。補你要落車的站，就能繼續設定這趟提醒。"
+          : applied.arrivalStation
+          ? `已讀到目的站「${applied.arrivalStation}」。請核對上方車票行程及停站，確認上車後開始提醒。`
+          : applied.query
+            ? `只讀到獨立站名「${applied.query}」，無法判斷它是上車站還是到站；請自行確認。`
+            : !applied.rawText.trim()
+              ? "辨識已完成，但沒有讀到文字。請讓車票佔滿畫面、避免反光，或直接輸入目的站。"
+              : "辨識已完成，但未能可靠讀到目的站。可查看下方原文核對；金額票本身可能沒有印目的站，請手動輸入。",
       );
-    } catch {
+    } catch (error) {
+      if (ocrAbortRef.current !== controller) return;
+      setOcrExactName(null);
+      setOcrResult(null);
       setSelected(null);
-      setOcrNote("辨識失敗。相片沒有上傳。請改打字，或再試一張。");
+      setOcrNote(controller.signal.aborted
+        ? "已取消辨識。相片沒有上傳，可以重新選相片或直接輸入目的站。"
+        : error instanceof Error ? error.message : "辨識失敗。相片沒有上傳。請改打字，或再試一張。");
     } finally {
-      setOcrBusy(false);
-      if (cameraRef.current) cameraRef.current.value = "";
-      if (fileRef.current) fileRef.current.value = "";
+      if (ocrAbortRef.current === controller) {
+        ocrAbortRef.current = null;
+        setOcrBusy(false);
+        if (cameraRef.current) cameraRef.current.value = "";
+        if (fileRef.current) fileRef.current.value = "";
+      }
     }
   }
 
@@ -222,10 +278,20 @@ export default function TripApp() {
     setNotifyPerm(Notification.permission);
   }, []);
 
+  useEffect(() => () => {
+    ocrAbortRef.current?.abort();
+    ocrAbortRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (ocrResult) journeyPanelRef.current?.scrollIntoView({ block: "start" });
+  }, [ocrResult]);
+
   function unlockAudio() {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
+    if (!AudioCtx) return;
     if (!audioRef.current) audioRef.current = new AudioCtx();
-    void audioRef.current.resume();
+    void audioRef.current.resume().catch(() => {});
   }
 
   async function askNotify() {
@@ -239,12 +305,15 @@ export default function TripApp() {
 
   function sound() {
     if (audioRef.current) beep(audioRef.current);
+    if ("vibrate" in navigator) navigator.vibrate([250, 100, 250]);
   }
 
   function raiseNotification(text: string) {
     const permission = "Notification" in window ? Notification.permission : "unsupported";
     if (!shouldRaiseNotification({ permission, visible: document.visibilityState === "visible", formal: true })) return;
-    new Notification("終點前提醒", { body: text });
+    try { new Notification("終點前提醒", { body: text }); } catch {
+      // Some mobile browsers only allow service-worker notifications. The visible alert/audio remain.
+    }
   }
 
   function applyEvent(
@@ -278,8 +347,13 @@ export default function TripApp() {
     }
   }
 
-  function resetMatcher() {
+  function resetMatcher(confirmedOrigin = false) {
     const fresh = initialState();
+    if (confirmedOrigin) {
+      fresh.here = 0;
+      fresh.frontier = 0;
+      // User confirmed boarding, not a GPS fix: do not fabricate lastGood or arm the matcher.
+    }
     matcherRef.current = fresh;
     setMatcher(fresh);
     setConfirmed(null);
@@ -379,20 +453,84 @@ export default function TripApp() {
   }, []);
 
   useEffect(() => {
+    let active = true;
+    const clearIdleTimer = () => {
+      if (idleTimerRef.current !== null) {
+        window.clearTimeout(idleTimerRef.current);
+        idleTimerRef.current = null;
+      }
+    };
+    const releaseWakeLock = () => {
+      const lock = wakeLockRef.current;
+      wakeLockRef.current = null;
+      if (lock) void lock.release().catch(() => {});
+    };
+    const requestWakeLock = async () => {
+      if (!active || !("wakeLock" in navigator) || wakeLockRef.current) return;
+      try {
+        const lock = await navigator.wakeLock.request("screen");
+        if (!active) {
+          await lock.release();
+          return;
+        }
+        wakeLockRef.current = lock;
+        lock.addEventListener("release", () => {
+          if (wakeLockRef.current === lock) wakeLockRef.current = null;
+        });
+      } catch {
+        // Wake Lock is optional; GPS and the visible reminder remain usable.
+      }
+    };
+    if (mode !== "gps") {
+      setScreenSaverOpen(false);
+      releaseWakeLock();
+      return;
+    }
+    const scheduleScreenSaver = () => {
+      clearIdleTimer();
+      idleTimerRef.current = window.setTimeout(() => setScreenSaverOpen(true), 45_000);
+    };
+    const onActivity = () => {
+      setScreenSaverOpen(false);
+      scheduleScreenSaver();
+    };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void requestWakeLock();
+      else releaseWakeLock();
+    };
+    document.addEventListener("pointerdown", onActivity);
+    document.addEventListener("keydown", onActivity);
+    document.addEventListener("wheel", onActivity, { passive: true });
+    document.addEventListener("visibilitychange", onVisibility);
+    void requestWakeLock();
+    scheduleScreenSaver();
+    return () => {
+      active = false;
+      clearIdleTimer();
+      document.removeEventListener("pointerdown", onActivity);
+      document.removeEventListener("keydown", onActivity);
+      document.removeEventListener("wheel", onActivity);
+      document.removeEventListener("visibilitychange", onVisibility);
+      releaseWakeLock();
+    };
+  }, [mode]);
+
+  useEffect(() => {
     if (!selected) return;
     confirmRef.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
 
-  function startPlayback() {
-    if (!line || destinationIndex === null || destinationIndex < LEAD) return;
-    const active = line;
-    const dest = destinationIndex;
+  function startPlayback(prepared?: TicketJourney) {
+    const active = prepared?.line ?? line;
+    const dest = prepared?.destinationIndex ?? destinationIndex;
+    const leg = prepared ? "destination" : legKind;
+    if (!active || dest === null || dest < LEAD) return;
     unlockAudio();
     stopMoving();
     setHiddenNote(null);
     setBanner(null);
     setGpsMeta(null);
-    resetMatcher();
+    resetMatcher(Boolean(prepared ?? activeTicketJourney));
     setCover(null);
     coverKindRef.current = "playback";
     setMode("playback");
@@ -411,14 +549,14 @@ export default function TripApp() {
         return;
       }
       index += 1;
-      ingest(active, dest, legKind, fix, fix.atMs);
+      ingest(active, dest, leg, fix, fix.atMs);
     }, tick);
   }
 
-  function beginWatch(resume: boolean) {
-    const active = lineRef.current;
-    const dest = destRef.current;
-    const leg = legRef.current;
+  function beginWatch(resume: boolean, prepared?: TicketJourney) {
+    const active = prepared?.line ?? lineRef.current;
+    const dest = prepared?.destinationIndex ?? destRef.current;
+    const leg = prepared ? "destination" : legRef.current;
     if (!active || dest === null || dest < LEAD) return;
     if (!navigator.geolocation) {
       setBanner("這部瀏覽器沒有定位。");
@@ -431,7 +569,7 @@ export default function TripApp() {
     setGpsMeta(null);
     if (!resume) {
       setBanner(null);
-      resetMatcher();
+      resetMatcher(Boolean(prepared ?? activeTicketJourney));
       setCover(null);
     }
     if (resume && matcherRef.current.lastGood) {
@@ -471,7 +609,7 @@ export default function TripApp() {
       },
       () => {
         if (session !== sessionRef.current) return;
-        setBanner("定位被拒絕或失敗。可以改播示範行程。");
+        setBanner("定位被拒絕或失敗。已設定的車票行程可改用手動報站；示範不是實乘定位。");
         setBannerWarn(true);
         stopMoving();
         if (resume && coverKindRef.current === "gps") {
@@ -498,15 +636,103 @@ export default function TripApp() {
     setConfirmed(null);
   }
 
-  function startManual() {
-    if (!manualOk) return;
+  function startManual(prepared?: TicketJourney) {
+    if (!prepared && !canManualStart) return;
+    const previous = prepared === activeTicketJourney ? matcherRef.current : null;
+    const resumeHere = previous?.lastGood ? heldStationIndex(previous) : null;
     stopMoving();
     resetManual();
+    resetMatcher();
+    if (prepared) {
+      setManualHere(resumeHere ?? 0);
+      setConfirmed({ index: resumeHere ?? 0, atMs: Date.now() });
+      manualLatch.current = { latched: Boolean(previous?.lastGood && previous.formalLatched), arrived: Boolean(previous?.lastGood && previous.arrived) };
+    }
     setBanner(null);
     setBannerWarn(false);
     unlockAudio();
     modeRef.current = "manual";
     setMode("manual");
+    if (prepared?.triggerIndex === 0 && !manualLatch.current.latched && !manualLatch.current.arrived) {
+      const text = formalText(prepared.line, prepared.destinationIndex, "destination");
+      manualLatch.current.latched = true;
+      setBanner(text);
+      sound();
+      raiseNotification(text);
+    }
+  }
+
+  function startTicketJourney(journey: TicketJourney, kind: TicketStartKind) {
+    if (kind === "gps" && journey.startMode === "blocked") return;
+    stopMoving();
+    clearTransfer();
+    setSelected(journey.option.destination);
+    setActiveTicketJourney(journey);
+    setAck(kind === "gps");
+    setBanner(null);
+    setHiddenNote(null);
+    lineRef.current = journey.line;
+    destRef.current = journey.destinationIndex;
+    legRef.current = "destination";
+    if (kind === "gps") beginWatch(false, journey);
+    else if (kind === "manual") startManual(journey);
+    else startPlayback(journey);
+  }
+
+  function discardTicket() {
+    stopMoving();
+    setMode("idle");
+    setActiveTicketJourney(null);
+    setOcrResult(null);
+    setOcrNote(null);
+    setOcrExactName(null);
+    setSelected(null);
+    clearTransfer();
+    resetMatcher();
+  }
+
+  function resetTrip() {
+    if ((mode === "gps" || mode === "manual" || (mode === "cover" && cover?.kind === "gps")) &&
+      !window.confirm("停止這趟提醒並清除已輸入內容？")) return;
+
+    const pendingOcr = ocrAbortRef.current;
+    ocrAbortRef.current = null;
+    pendingOcr?.abort();
+    stopMoving();
+    if (idleTimerRef.current !== null) {
+      window.clearTimeout(idleTimerRef.current);
+      idleTimerRef.current = null;
+    }
+    const wakeLock = wakeLockRef.current;
+    wakeLockRef.current = null;
+    if (wakeLock) void wakeLock.release().catch(() => {});
+
+    modeRef.current = "idle";
+    coverKindRef.current = null;
+    setMode("idle");
+    setQuery("");
+    setSelected(null);
+    setRideQuery("");
+    setActiveTicketJourney(null);
+    setOcrResult(null);
+    setOcrExactName(null);
+    setOcrNote(null);
+    setOcrBusy(false);
+    setOcrProgress(0);
+    setBanner(null);
+    setBannerWarn(false);
+    setHiddenNote(null);
+    setGpsMeta(null);
+    setCover(null);
+    setCoverNow(0);
+    setScreenSaverOpen(false);
+    setAck(false);
+    clearTransfer();
+    resetManual();
+    resetMatcher();
+    setClockNow(Date.now());
+    if (cameraRef.current) cameraRef.current.value = "";
+    if (fileRef.current) fileRef.current.value = "";
   }
 
   function onManualTap(index: number) {
@@ -556,11 +782,14 @@ export default function TripApp() {
       ? matcher.frontier === null
         ? null
         : Math.min(matcher.frontier + 1, line.stations.length - 1)
-        : matcher.here >= line.stations.length - 1
-          ? null
-          : matcher.here + 1;
+      : matcher.here >= line.stations.length - 1
+        ? null
+        : matcher.here + 1;
+  const mapHere = mode === "manual" ? manualHere : matcher.here;
+  const mapNext = mode === "manual" ? manualHere !== null && destinationIndex !== null && manualHere < destinationIndex ? manualHere + 1 : null : nextIndex;
+  const mapChainage = mode === "manual" ? null : matcher.lastGood?.c ?? null;
   const coverView =
-    mode === "cover" && cover && line && cover.heldIndex !== null && destinationIndex !== null
+    !activeTicketJourney && mode === "cover" && cover && line && cover.heldIndex !== null && destinationIndex !== null
       ? timetableCountdown({
           stations: line.stations,
           gapSeconds: line.gapSeconds,
@@ -571,7 +800,7 @@ export default function TripApp() {
       : null;
   const remainFrom = confirmed?.index ?? null;
   const remainStops = remainFrom === null || destinationIndex === null ? null : Math.abs(destinationIndex - remainFrom);
-  const remainGaps = mode === "manual" ? manualNames.slice(0, -1).map(() => STATION_GAP_SECONDS) : (line?.gapSeconds ?? null);
+  const remainGaps = activeTicketJourney ? null : mode === "manual" ? manualNames.slice(0, -1).map(() => STATION_GAP_SECONDS) : (line?.gapSeconds ?? null);
   const remainSeconds =
     remainFrom !== null && confirmed !== null && remainGaps && destinationIndex !== null
       ? tickingRemainingSeconds({
@@ -585,11 +814,22 @@ export default function TripApp() {
   const remainMinutes = remainSeconds === null ? null : formatCountdown(remainSeconds);
   const published = publishedTimetable(target?.pathId ?? null);
   const usingTimetable = !!published && !!line && line.gapSeconds.join(",") === published.gaps.join(",");
+  const hasTripData = Boolean(
+    query.trim() || selected || activeTicketJourney || ocrResult || ocrBusy || ocrNote ||
+    transferOn || riding || transferStop || nextLeg || secondRiding || secondStop ||
+    mode !== "idle" || banner || hiddenNote,
+  );
 
   return (
     <main className="app">
       {mode !== "idle" && (
         <section className="ride" data-ride="on" data-manual={mode === "manual" ? "on" : undefined}>
+          <div className="ride-toolbar">
+            <strong>{mode === "gps" ? "定位提醒中" : mode === "manual" ? "手動報站中" : mode === "playback" ? "示範播放" : "行程暫停"}</strong>
+            <button className="ride-reset" type="button" onClick={resetTrip}>重置</button>
+          </div>
+          {mode === "playback" && <p className="manual-note">示範行程，不是列車實際位置</p>}
+          {activeTicketJourney && <p className="ride-journey" data-active-journey="on">{activeTicketJourney.option.origin.name} → {activeTicketJourney.option.destination.name}{activeTicketJourney.option.serviceName ? ` · ${activeTicketJourney.option.serviceName}` : ""}<br />在{activeTicketJourney.line.stations[activeTicketJourney.triggerIndex].name}提醒你準備落車</p>}
           {mode === "manual" && (
             <p className="manual-note" data-manual-gps="off">
               {MANUAL_NOTE}
@@ -608,13 +848,13 @@ export default function TripApp() {
             {remainStops === null ? "剩餘 —" : `剩餘 ${remainStops} 站`}
             {remainMinutes !== null && <span className="ride-minutes"> · {remainMinutes}</span>}
           </p>
-          <p className="ride-source" data-train-source={usingTimetable ? "timetable" : "estimate"}>
-            {usingTimetable && published ? `${TIMETABLE_NOTE}${published.company}，${published.license}。` : ESTIMATE_NOTE}
+          <p className="ride-source" data-train-source={activeTicketJourney ? mode === "manual" ? "manual" : mode === "playback" ? "demo" : "foreground-gps" : usingTimetable ? "timetable" : "estimate"}>
+            {activeTicketJourney ? `${ocrResult?.arrivalTime ? `票面到站時間 ${ocrResult.arrivalTime}（日本時間），不是實時到站預測。` : "本票沒有逐站班表，不顯示虛構倒數。"}位置以${mode === "manual" ? "你手動報站" : mode === "playback" ? "示範資料" : "前景 GPS"}為準。` : usingTimetable && published ? `${TIMETABLE_NOTE}${published.company}，${published.license}。` : ESTIMATE_NOTE}
           </p>
           {mode === "cover" && cover && (
             <div className="cover" data-cover="on" data-cover-held={coverView?.heldName ?? ""}>
               <p className="cover-kicker">定位已停</p>
-              <p className="cover-held">{coverView?.heldName || "尚未確認車站"}</p>
+              <p className="cover-held">{coverView?.heldName || (cover.heldIndex !== null ? line?.stations[cover.heldIndex]?.name : null) || "尚未確認車站"}</p>
               {coverView && coverView.stops.length > 0 && (
                 <ol className="cover-list">
                   {coverView.stops.map((stop) => (
@@ -635,18 +875,18 @@ export default function TripApp() {
             <>
               <LineMap
                 line={line}
-                here={matcher.here}
-                nextIndex={nextIndex}
+                here={mapHere}
+                nextIndex={mapNext}
                 destinationIndex={destinationIndex}
-                chainage={matcher.lastGood?.c ?? null}
+                chainage={mapChainage}
               />
               <RouteFlow
                 line={line}
-                here={matcher.here}
-                nextIndex={nextIndex}
+                here={mapHere}
+                nextIndex={mapNext}
                 destinationIndex={destinationIndex}
-                chainage={matcher.lastGood?.c ?? null}
-                frontier={matcher.frontier}
+                chainage={mapChainage}
+                frontier={mode === "manual" ? manualHere : matcher.frontier}
               />
             </>
           )}
@@ -681,17 +921,49 @@ export default function TripApp() {
       {mode === "idle" && (
       <>
       <header className="top">
-        <p className="kicker">畫面開著才算數</p>
-        <h1>終點前提醒</h1>
-        <p>提前 2 站。點一列站名、公司、路線才算確認。</p>
+        <div className="top-heading">
+          <div>
+            <p className="kicker">畫面保持開啟</p>
+            <h1>終點前提醒</h1>
+          </div>
+          {hasTripData && <button className="top-reset" type="button" onClick={resetTrip}>重新試</button>}
+        </div>
+        <p>輸入目的站，或拍車票帶入行程。</p>
+        <div className="top-scan-actions">
+          <button className="secondary" type="button" disabled={ocrBusy} onClick={() => cameraRef.current?.click()}>拍車票</button>
+          <button className="secondary" type="button" disabled={ocrBusy} onClick={() => fileRef.current?.click()}>選相片</button>
+          {ocrBusy && <button className="stop" type="button" onClick={() => ocrAbortRef.current?.abort()}>取消辨識</button>}
+        </div>
+        <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(event) => void onPhoto(event.target.files?.[0])} />
+        <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event.target.files?.[0])} />
+        {ocrNote && <p className="note ocr-status" role="status" aria-live="polite">{ocrNote}</p>}
+        {ocrBusy && <div className="ocr-progress"><progress aria-label="車票辨識進度" max={100} value={ocrProgress} /><span>{ocrProgress}%</span></div>}
       </header>
+      {ocrResult && <div ref={journeyPanelRef}><TicketJourneyPanel ticket={ocrResult} destination={query} onDestinationChange={(value) => {
+        setQuery(value);
+        setOcrExactName(null);
+        setActiveTicketJourney(null);
+        setOcrNote(null);
+        setSelected(null);
+        clearTransfer();
+      }} onStart={startTicketJourney} onDiscard={discardTicket} /></div>}
+      {activeTicketJourney && <div className="panel"><button className="secondary" type="button" onClick={() => startManual(activeTicketJourney)}>繼續已設定行程：手動報站</button></div>}
       <div className="panel">
         <label className="field">
-          目的站
+          {ocrResult?.departureStation ? `落車站（上車站已保留：${ocrResult.departureStation}）` : "目的站"}
           <input
+            data-destination-input="on"
             value={query}
+            disabled={ocrBusy}
             placeholder="例如 青梅 或 新宿"
-            onChange={(event) => setQuery(event.target.value)}
+            onChange={(event) => {
+              setQuery(event.target.value);
+              setOcrExactName(null);
+              setActiveTicketJourney(null);
+              setOcrNote(null);
+              setSelected(null);
+              clearTransfer();
+            }}
           />
         </label>
       </div>
@@ -704,11 +976,11 @@ export default function TripApp() {
           </p>
         </section>
       )}
-      {target && starting === "blocked" && target.grade === "C" && isManualReason(target.reason) && manualOk && (
+      {target && starting === "blocked" && target.grade === "C" && isManualReason(target.reason) && canManualStart && (
         <div className="panel" data-manual="offer">
           <p className="note">{MANUAL_NOTE}</p>
           <div className="actions tight">
-            <button className="action primary" type="button" data-manual="start" onClick={startManual}>
+            <button className="action primary" type="button" data-manual="start" onClick={() => startManual()}>
               開始手動行程
             </button>
           </div>
@@ -716,6 +988,9 @@ export default function TripApp() {
       )}
       {target && starting === "blocked" && target.grade === "C" && isManualReason(target.reason) && !manualOk && (
         <p className="note">這段不用定位。這站往回數不到 2 站，不能提前 2 站提醒。</p>
+      )}
+      {target && starting === "blocked" && target.grade === "C" && isManualReason(target.reason) && manualOk && hasUnverifiedTransfer && !transferAck && (
+        <p className="note">開始手動行程前，請先確認轉乘位置和下一段路線。</p>
       )}
       {target && starting === "blocked" && target.grade === "C" && !isManualReason(target.reason) && (
         <p className="note">{REASON_LABEL[target.reason]}。這筆仍在目錄裡，不能開始。</p>
@@ -745,7 +1020,9 @@ export default function TripApp() {
             onClick={() => {
               stopMoving();
               setMode("idle");
+              setActiveTicketJourney(null);
               setSelected(station);
+              if (ocrResult) setQuery(station.name);
               clearTransfer();
               resetMatcher();
               setBanner(null);
@@ -760,8 +1037,19 @@ export default function TripApp() {
           </button>
         ))}
       </div>
-      {query.trim() !== "" && results.length === 0 && <p className="note">沒有這個站名。</p>}
-      {selected && !transferOn && (
+      {query.trim() !== "" && results.length === 0 && (
+        <p className="note">
+          {ocrExactName ? `目錄沒有與票面「${ocrExactName}」完全相同${ocrLines ? "且符合票面列車路線" : ""}的站；不以模糊結果代替。` : "沒有這個站名。"}
+        </p>
+      )}
+      {ocrLines && <p className="note">票面列車「{ocrResult?.trainName}」已將候選收窄至東海道／山陽新幹線；仍要你點選核對，不會自動啟動。</p>}
+      {ocrExactName && results.length > 1 && (
+        <p className="note">目錄中有 {results.length} 筆完全同名站，請核對公司與路線；程式不會替你猜其中一筆。</p>
+      )}
+      {!ocrExactName && stationSearchHasMore(query) && (
+        <p className="note">結果超過 40 筆，目前只顯示前 40 筆。請輸入更完整的站名，避免漏看候選。</p>
+      )}
+      {selected && !transferOn && !activeTicketJourney && (
         <div className="actions tight">
           <button
             className="secondary"
@@ -783,7 +1071,17 @@ export default function TripApp() {
       {selected && transferOn && (
         <section className="panel">
           <p className="photo-label">最多轉兩次</p>
-          <p className="note tight">先選你現在坐的線。轉車站要在這條線上，提前 2 站提醒，路線等級跟直達一樣。確認轉車後，可以再指定第二次轉車，或直接選目的站所在的線。程式不會代你找路線，也不會轉第三次。</p>
+          <p className="note tight">選目前路線與轉車站，再核對站內轉乘及下一段路線。</p>
+          {hasUnverifiedTransfer && (
+            <label className="ack">
+              <input
+                type="checkbox"
+                checked={transferAck}
+                onChange={(event) => setTransferAck(event.target.checked)}
+              />
+              <span>我已核對轉乘位置與下一段路線</span>
+            </label>
+          )}
           {!changed && (
             <>
               <label className="field">
@@ -810,6 +1108,7 @@ export default function TripApp() {
                       setSecondStop(null);
                       setChangedAgain(false);
                       setAck(false);
+                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}
@@ -842,6 +1141,7 @@ export default function TripApp() {
                       setMode("idle");
                       setTransferStop(station);
                       setAck(false);
+                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}
@@ -866,6 +1166,7 @@ export default function TripApp() {
                 setChanged(true);
                 setNextLeg(null);
                 setAck(false);
+                setTransferAck(false);
                 resetMatcher();
                 setBanner(null);
               }}
@@ -889,6 +1190,7 @@ export default function TripApp() {
                   setChangedAgain(false);
                   setNextLeg(null);
                   setAck(false);
+                  setTransferAck(false);
                   resetMatcher();
                   setBanner(null);
                 }}
@@ -906,6 +1208,7 @@ export default function TripApp() {
                       setMode("idle");
                       setNextLeg(station);
                       setAck(false);
+                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}
@@ -943,6 +1246,7 @@ export default function TripApp() {
                       setSecondRiding(station);
                       setSecondStop(null);
                       setAck(false);
+                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}
@@ -975,6 +1279,7 @@ export default function TripApp() {
                       setMode("idle");
                       setSecondStop(station);
                       setAck(false);
+                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}
@@ -1004,6 +1309,7 @@ export default function TripApp() {
                   setChangedAgain(true);
                   setNextLeg(null);
                   setAck(false);
+                  setTransferAck(false);
                   resetMatcher();
                   setBanner(null);
                 }}
@@ -1026,6 +1332,7 @@ export default function TripApp() {
                       setMode("idle");
                       setNextLeg(station);
                       setAck(false);
+                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}
@@ -1066,7 +1373,7 @@ export default function TripApp() {
           {mode === "manual" ? "這趟不用定位" : gpsState === "watching" ? "定位中" : "用畫面定位"}
         </button>
         <div className="dock-row">
-          <button className="secondary" type="button" disabled={mode !== "idle" || !canRun} onClick={startPlayback}>
+          <button className="secondary" type="button" disabled={mode !== "idle" || !canRun} onClick={() => startPlayback()}>
             播放示範
           </button>
           <button
@@ -1085,9 +1392,9 @@ export default function TripApp() {
           </button>
         </div>
       </div>
-      {matcher.status === "ask" && passName && (
+      {(mode === "gps" || mode === "playback") && matcher.status === "ask" && passName && (
         <div className="banner warn" data-ask="open">
-          <p>定位斷了，空白已經跨過兩站。不猜你過了哪一站。</p>
+          <p>定位有空白或與進度不符，請核對目前站。不猜你已過了哪一站。</p>
           <div className="ask">
             <button className="action" type="button" data-ask-answer="not-yet" onClick={() => replyAsk("not-yet")}>
               還沒到{passName}
@@ -1105,88 +1412,84 @@ export default function TripApp() {
       {mode === "idle" && banner && <div className={bannerWarn ? "banner warn" : "banner"}>{banner}</div>}
       {mode === "idle" && (
       <>
-      <div className="panel">
-        <p className="photo-label">用相片認站</p>
-        <p className="note tight">拍照或選一張站名相片。辨識在這部裝置的記憶體完成，不上傳、不儲存。結果只填進搜尋，要點下面的站名、公司、路線才算確認。</p>
-        <div className="actions">
-          <button className="secondary" type="button" disabled={ocrBusy} onClick={() => cameraRef.current?.click()}>
-            用相機
-          </button>
-          <button className="secondary" type="button" disabled={ocrBusy} onClick={() => fileRef.current?.click()}>
-            選相片
-          </button>
-        </div>
-        <input
-          ref={cameraRef}
-          type="file"
-          accept="image/*"
-          capture="environment"
-          hidden
-          onChange={(event) => void onPhoto(event.target.files?.[0])}
-        />
-        <input
-          ref={fileRef}
-          type="file"
-          accept="image/*"
-          hidden
-          onChange={(event) => void onPhoto(event.target.files?.[0])}
-        />
-        {ocrNote && <p className="note">{ocrNote}</p>}
-      </div>
-      <div className="panel">
-        <p className="photo-label">提前 2 站的通知</p>
-        <p className="note tight">只在這個分頁看得到的時候送出。離開畫面就停止。鎖屏和背景不會送。</p>
-        {notifyPerm === "default" && (
-          <div className="actions">
-            <button className="secondary" type="button" onClick={() => void askNotify()}>
-              允許通知
-            </button>
+      {ocrResult && (
+        <details className="panel app-details">
+          <summary>票面辨識資料</summary>
+          <div className="ticket-ocr-result" data-ticket-ocr="on">
+            <ul>
+              {[
+                ["上車站", ocrResult.departureStation ?? (ocrResult.departureStationText ? `${ocrResult.departureStationText}（未匹配）` : null)],
+                ["到站", ocrResult.arrivalStation ?? (ocrResult.arrivalStationText ? `${ocrResult.arrivalStationText}（未匹配）` : null)],
+                ["列車", ocrResult.trainName],
+                ["出發時間", ocrResult.departureTime],
+                ["到達時間", ocrResult.arrivalTime],
+                ["日期", ocrResult.travelDate],
+                ["經由／路線", ocrResult.routeHint],
+                ["票面區間", ocrResult.fareZoneText],
+                ["目的站", ocrResult.ticketKind === "fare-zone" ? ocrResult.fareZoneText?.includes("未讀清") ? "未讀到目的站（金額票一般不印），請自行輸入" : "票面沒有印目的站，請自行輸入" : null],
+              ].filter((entry): entry is [string, string] => Boolean(entry[1])).map(([label, value]) => (
+                <li key={label}><strong>{label}：</strong>{value}</li>
+              ))}
+            </ul>
+            <details>
+              <summary>查看 OCR 原文</summary>
+              <pre>{ocrResult.rawText || "（沒有辨認到文字）"}</pre>
+            </details>
           </div>
-        )}
-        {notifyPerm === "granted" && <p className="note">通知已允許。提前 2 站時，這個畫面開著才會送出。</p>}
-        {notifyPerm === "denied" && <p className="note">通知被拒絕。仍然會在畫面上提醒並發出聲音。</p>}
-        {notifyPerm === "unsupported" && <p className="note">這部瀏覽器沒有系統通知。仍然會在畫面上提醒並發出聲音。</p>}
-      </div>
-      <section className="panel">
-        <div className="status">
-          <span>狀態</span>
-          <strong>{statusLabel(matcher.status, mode)}</strong>
-          <span>現在</span>
-          <strong>{matcher.armed ? hereName : "—"}</strong>
-          <span>下一站</span>
-          <strong>{matcher.armed ? nextName : "—"}</strong>
-          <span>剩餘</span>
-          <strong>{remaining === null || !matcher.armed ? "—" : `${remaining} 站`}</strong>
-          <span>觸發站</span>
-          <strong>{line && triggerIndex !== null ? line.stations[triggerIndex].name : "—"}</strong>
-          {gpsMeta && (
-            <>
-              <span>定位</span>
-              <strong>{gpsMeta}</strong>
-            </>
+        </details>
+      )}
+      <details className="panel app-details">
+        <summary>行程詳情與通知設定</summary>
+        <section className="panel">
+          <div className="status">
+            <span>狀態</span>
+            <strong>{statusLabel(matcher.status, mode)}</strong>
+            <span>現在</span>
+            <strong>{matcher.armed ? hereName : "—"}</strong>
+            <span>下一站</span>
+            <strong>{matcher.armed ? nextName : "—"}</strong>
+            <span>剩餘</span>
+            <strong>{remaining === null || !matcher.armed ? "—" : `${remaining} 站`}</strong>
+            <span>提醒站</span>
+            <strong>{line && triggerIndex !== null ? line.stations[triggerIndex].name : "—"}</strong>
+            {gpsMeta && <><span>定位</span><strong>{gpsMeta}</strong></>}
+          </div>
+          {line && destinationIndex !== null && (
+            <ol className="stations">
+              {line.stations.map((station, index) => (
+                <li key={`${station.name}-${index}`} className={matcher.here === index ? "now" : undefined}>
+                  <span>{station.name}</span>
+                  <span>{index === triggerIndex ? "前 2 站" : index === destinationIndex ? (legKind === "transfer" ? "轉車" : "目的地") : ""}</span>
+                </li>
+              ))}
+            </ol>
           )}
-        </div>
-        {line && destinationIndex !== null && (
-          <ol className="stations">
-            {line.stations.map((station, index) => (
-              <li key={`${station.name}-${index}`} className={matcher.here === index ? "now" : undefined}>
-                <span>{station.name}</span>
-                <span>
-                  {index === triggerIndex ? "前 2 站" : index === destinationIndex ? (legKind === "transfer" ? "轉車" : "目的地") : ""}
-                </span>
-              </li>
-            ))}
-          </ol>
-        )}
-      </section>
-      <p className="note">
-        提前 2 站。站距和平行檢查都通過的路段可以直接開始。站距短或跟別的線平行的，要先確認定位可能對錯線。地下鐵、隧道和太短的路段不能開始。地下與隧道沒有定位保證。
-      </p>
-      <p className="note">
-        選站時要看到站名、公司、路線。甲類只表示幾何檢查通過；國土數值情報沒有標全國隧道，只有青梅線青梅以西另外標成隧道。示範播放沿折線走，不是實乘。
-      </p>
-      <p className="note">{ATTRIBUTION}</p>
+        </section>
+        <section className="panel">
+          <p className="photo-label">通知</p>
+          <p className="note tight">定位只在畫面開啟時運作；離開或鎖屏會暫停。</p>
+          {notifyPerm === "default" && <div className="actions"><button className="secondary" type="button" onClick={() => void askNotify()}>開啟系統通知</button></div>}
+          {notifyPerm === "granted" && <p className="note">系統通知已開啟。</p>}
+          {notifyPerm === "denied" && <p className="note">系統通知未開啟；畫面提示與聲音仍可使用。</p>}
+          {notifyPerm === "unsupported" && <p className="note">瀏覽器不支援系統通知；畫面提示與聲音仍可使用。</p>}
+        </section>
+        <p className="note">{ATTRIBUTION}</p>
+      </details>
       </>
+      )}
+      {screenSaverOpen && mode === "gps" && (
+        <button
+          className="screen-saver"
+          type="button"
+          data-screen-saver="on"
+          aria-label="螢幕保護中，輕觸返回行程畫面"
+          onClick={() => setScreenSaverOpen(false)}
+        >
+          <span className="screen-saver-train" aria-hidden="true">🚆</span>
+          <strong>螢幕保護中</strong>
+          <span>這個分頁仍在前景定位。輕觸返回行程。</span>
+          <small>切到其他 App 或鎖屏仍會暫停定位。</small>
+        </button>
       )}
     </main>
   );

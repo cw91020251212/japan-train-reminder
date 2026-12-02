@@ -109,6 +109,18 @@ describe("one transfer", () => {
     if (plan.kind === "direct") expect(plan.target.id).toBe(destination.id);
   });
 
+  it("does not treat matching company and line labels on a different path as direct", () => {
+    const disconnectedRiding = { ...row("河辺", "青梅線"), pathId: "different-path" };
+    const plan = planTransfer({
+      destination,
+      riding: disconnectedRiding,
+      transfer: null,
+      changed: false,
+      next: null,
+    });
+    expect(plan.kind).toBe("need-transfer");
+  });
+
   it("requires a transfer station on the current path, then the destination line", () => {
     expect(
       planTransfer({ destination, riding, transfer: null, changed: false, next: null }).kind,

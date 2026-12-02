@@ -219,7 +219,10 @@ export default function HkTripApp() {
         <ol className="hk-trip-stops">
           {activeStations.map((stop, index) => <li key={`${stop.id}-${index}`} className={index === stationIndex ? "here" : index < stationIndex ? "passed" : ""}>
             <span>{stop.name}</span>
-            {index === stationIndex ? <strong>現在</strong> : index === activeStations.length - 1 ? <strong>{currentLeg.role === "transfer" ? "轉車" : "目的地"}</strong> : index === activeStations.length - 1 - LEAD ? <strong>前 2 站</strong> : index === stationIndex + 1 ? <button type="button" onClick={() => advance(index)}>到達</button> : <span />}
+            <span>
+              {index === stationIndex ? <strong>現在</strong> : index === activeStations.length - 1 ? <strong>{currentLeg.role === "transfer" ? "轉車" : "目的地"}</strong> : index === activeStations.length - 1 - LEAD ? <strong>前 2 站</strong> : null}
+              {index === stationIndex + 1 && <> <button type="button" onClick={() => advance(index)}>到達</button></>}
+            </span>
           </li>)}
         </ol>
       </section>}

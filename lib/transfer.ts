@@ -16,6 +16,10 @@ export function sameLine(a: { company: string; line: string }, b: { company: str
   return a.company === b.company && a.line === b.line;
 }
 
+function samePath(a: CatalogStation, b: CatalogStation): boolean {
+  return a.pathId !== null && a.pathId === b.pathId;
+}
+
 /** The transfer station has to be on the path the user said they are riding. */
 export function onRidingPath(station: CatalogStation, riding: CatalogStation): boolean {
   return station.pathId !== null && station.pathId === riding.pathId && sameLine(station, riding);
@@ -39,13 +43,15 @@ export function planTransfer(input: {
   changedAgain?: boolean;
 }): TransferPlan {
   if (!input.riding) return { kind: "need-riding" };
-  if (!input.changed && sameLine(input.destination, input.riding)) return { kind: "direct", target: input.destination };
+  if (!input.changed && sameLine(input.destination, input.riding) && samePath(input.destination, input.riding)) {
+    return { kind: "direct", target: input.destination };
+  }
   if (!input.changed) {
     if (!input.transfer || !onRidingPath(input.transfer, input.riding)) return { kind: "need-transfer" };
     return { kind: "to-transfer", target: input.transfer };
   }
   if (!input.second) {
-    if (!input.next || input.next.name !== input.destination.name) return { kind: "need-next" };
+    if (!input.next || input.next.name !== input.destination.name || input.next.pathId === null) return { kind: "need-next" };
     return { kind: "to-destination", target: input.next };
   }
   if (!input.changedAgain) {
@@ -55,6 +61,6 @@ export function planTransfer(input: {
     }
     return { kind: "to-second-transfer", target: input.secondTransfer };
   }
-  if (!input.next || input.next.name !== input.destination.name) return { kind: "need-final" };
+  if (!input.next || input.next.name !== input.destination.name || input.next.pathId === null) return { kind: "need-final" };
   return { kind: "to-destination", target: input.next };
 }

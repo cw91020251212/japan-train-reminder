@@ -1,9 +1,10 @@
 import type { Metadata, Viewport } from "next";
+import Script from "next/script";
 import "./globals.css";
 
 export const metadata: Metadata = {
   title: "終點前提醒",
-  description: "畫面開著時，在目的站前兩站進入緩衝區就提醒。這一版只含青梅線福生到青梅。",
+  description: "日本車票行程及香港港鐵到站提醒；日本可用前景定位或手動報站，香港使用手動報站。",
   applicationName: "終點前提醒",
   appleWebApp: { capable: true, title: "終點前提醒", statusBarStyle: "black" },
 };
@@ -18,7 +19,7 @@ export const viewport: Viewport = {
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="zh-Hant">
-      <body>{children}</body>
+      <body>{children}<Script src="/railmap-launcher.js" strategy="afterInteractive" /></body>
     </html>
   );
 }

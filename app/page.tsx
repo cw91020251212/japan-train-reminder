@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import HkTripApp from "../components/HkTripApp";
 import TripApp from "../components/TripApp";
 
@@ -13,6 +13,10 @@ const PLACES: { id: Place; label: string; note: string }[] = [
 export default function Page() {
   const [place, setPlace] = useState<Place | null>(null);
   const selected = PLACES.find((item) => item.id === place);
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("railmap_apply") === "1") setPlace("jp");
+  }, []);
 
   if (selected) {
     const switchPlace = () => {

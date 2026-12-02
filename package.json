@@ -1,6 +1,7 @@
 {
   "name": "japan-train-reminder",
   "private": true,
+  "packageManager": "npm@10.9.9",
   "scripts": {
     "dev": "next dev",
     "build": "next build",
@@ -9,6 +10,8 @@
   },
   "dependencies": {
     "next": "^15.5.4",
+    "onnxruntime-web": "1.29.0",
+    "ppu-paddle-ocr": "6.7.1",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "tesseract.js": "^5.1.1"

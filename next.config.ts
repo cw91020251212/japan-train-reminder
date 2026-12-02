@@ -8,6 +8,10 @@ const nextConfig: NextConfig = {
   ...(process.env.JTR_EXPORT === "1" ? { output: "export" as const } : {}),
   webpack: (config) => {
     config.resolve.modules = ["node_modules", path.join(deps, "node_modules")];
+    config.resolve.alias = {
+      ...config.resolve.alias,
+      "onnxruntime-web$": path.resolve("node_modules/onnxruntime-web/dist/ort.wasm.min.mjs"),
+    };
     return config;
   },
 };

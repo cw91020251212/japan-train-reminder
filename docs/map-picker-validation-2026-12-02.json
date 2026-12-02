@@ -1,0 +1,1167 @@
+{
+  "commit": "38cec4bef3f6ec14282e592ce5622d4a239442ec",
+  "preview": "74cd2e0e-c02b-4344-ab21-dfe5e6893e0d",
+  "production": "4da6dc0d-af51-4a6d-bd25-3d3450ee30b1",
+  "previous": "367c2898-de4b-4e76-8ffa-4c1e2ce33b0f",
+  "files": 74,
+  "production_validation": "passed",
+  "vitest_tests": 181,
+  "data": {
+    "points": 8180,
+    "tracks": 767,
+    "ids": 8887
+  },
+  "preview_assets": {
+    "url": "https://74cd2e0e.japan-train-reminder.pages.dev",
+    "checked": 74,
+    "passed": 74,
+    "failed": [],
+    "results": [
+      {
+        "path": "/404.html",
+        "status": 200,
+        "bytes": 7335,
+        "mime": "text/html",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/AQy_3PqcB0n-MfI4H5n5B/_buildManifest.js",
+        "status": 200,
+        "bytes": 581,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/AQy_3PqcB0n-MfI4H5n5B/_ssgManifest.js",
+        "status": 200,
+        "bytes": 80,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/121.736f68f6a70261c4.js",
+        "status": 200,
+        "bytes": 98659,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/255-15b9cc804e0d9c7d.js",
+        "status": 200,
+        "bytes": 174363,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/434-1b246a842f0929ab.js",
+        "status": 200,
+        "bytes": 3033221,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/4bd1b696-c023c6e3521b1417.js",
+        "status": 200,
+        "bytes": 173019,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/746.86ab08c7e89bfa62.js",
+        "status": 200,
+        "bytes": 13204,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/app/_not-found/page-ee6abbed7f14f601.js",
+        "status": 200,
+        "bytes": 2670,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/app/layout-3951abcff9d497fc.js",
+        "status": 200,
+        "bytes": 195,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/app/manifest.webmanifest/route-2534fbfff20bd8f4.js",
+        "status": 200,
+        "bytes": 131,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/app/page-3bb3c0133b539d2b.js",
+        "status": 200,
+        "bytes": 91025,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/framework-28b60818f5cffd83.js",
+        "status": 200,
+        "bytes": 219011,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/main-82749457c6ba96e0.js",
+        "status": 200,
+        "bytes": 128517,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/main-app-47cb54299c348fe9.js",
+        "status": 200,
+        "bytes": 557,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/pages/_app-7d307437aca18ad4.js",
+        "status": 200,
+        "bytes": 234,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/pages/_error-cb2a52f75f2162e2.js",
+        "status": 200,
+        "bytes": 218,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/polyfills-42372ed130431b0a.js",
+        "status": 200,
+        "bytes": 112594,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/webpack-d20ec966010ec74e.js",
+        "status": 200,
+        "bytes": 3411,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/css/f98d800b84b528cf.css",
+        "status": 200,
+        "bytes": 18697,
+        "mime": "text/css",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/media/ort.wasm.min.482e8cdc.mjs",
+        "status": 200,
+        "bytes": 48442,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/data/README.md",
+        "status": 200,
+        "bytes": 1087,
+        "mime": "text/markdown",
+        "pass": true
+      },
+      {
+        "path": "/data/lines.json",
+        "status": 200,
+        "bytes": 1304307,
+        "mime": "application/json",
+        "pass": true
+      },
+      {
+        "path": "/data/stations.json",
+        "status": 200,
+        "bytes": 1724635,
+        "mime": "application/json",
+        "pass": true
+      },
+      {
+        "path": "/icon.svg",
+        "status": 200,
+        "bytes": 301,
+        "mime": "image/svg+xml",
+        "pass": true
+      },
+      {
+        "path": "/index.html",
+        "status": 200,
+        "bytes": 6930,
+        "mime": "text/html",
+        "pass": true
+      },
+      {
+        "path": "/index.txt",
+        "status": 200,
+        "bytes": 3824,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/LICENSE",
+        "status": 200,
+        "bytes": 1395,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/README.md",
+        "status": 200,
+        "bytes": 935,
+        "mime": "text/markdown",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/images/layers-2x.png",
+        "status": 200,
+        "bytes": 1259,
+        "mime": "image/png",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/images/layers.png",
+        "status": 200,
+        "bytes": 696,
+        "mime": "image/png",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/images/marker-icon-2x.png",
+        "status": 200,
+        "bytes": 2464,
+        "mime": "image/png",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/images/marker-icon.png",
+        "status": 200,
+        "bytes": 1466,
+        "mime": "image/png",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/images/marker-shadow.png",
+        "status": 200,
+        "bytes": 618,
+        "mime": "image/png",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/leaflet.css",
+        "status": 200,
+        "bytes": 14806,
+        "mime": "text/css",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/leaflet.js",
+        "status": 200,
+        "bytes": 147552,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/manifest.webmanifest",
+        "status": 200,
+        "bytes": 255,
+        "mime": "application/manifest+json",
+        "pass": true
+      },
+      {
+        "path": "/manus-routes.json",
+        "status": 200,
+        "bytes": 200,
+        "mime": "application/json",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/ASSET_SOURCE.txt",
+        "status": 200,
+        "bytes": 864,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/MODEL_LICENSE.txt",
+        "status": 200,
+        "bytes": 11357,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/PP-OCRv5_mobile_det_infer.onnx",
+        "status": 200,
+        "bytes": 4748769,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/PP-OCRv5_mobile_rec_infer.onnx",
+        "status": 200,
+        "bytes": 16559278,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/WRAPPER_LICENSE.txt",
+        "status": 200,
+        "bytes": 1080,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/ppocrv5_dict.txt",
+        "status": 200,
+        "bytes": 74014,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ort/ASSET_SOURCE.txt",
+        "status": 200,
+        "bytes": 601,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ort/LICENSE.txt",
+        "status": 200,
+        "bytes": 1073,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ort/ort-wasm-simd-threaded.mjs",
+        "status": 200,
+        "bytes": 24218,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/ort/ort-wasm-simd-threaded.wasm",
+        "status": 200,
+        "bytes": 13961845,
+        "mime": "application/wasm",
+        "pass": true
+      },
+      {
+        "path": "/railmap-launcher.js",
+        "status": 200,
+        "bytes": 5900,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/route-map/index.html",
+        "status": 200,
+        "bytes": 2311,
+        "mime": "text/html",
+        "pass": true
+      },
+      {
+        "path": "/route-map/line-browser.html",
+        "status": 200,
+        "bytes": 8206,
+        "mime": "text/html",
+        "pass": true
+      },
+      {
+        "path": "/route-map/map-data.js",
+        "status": 200,
+        "bytes": 6355,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/route-map/map-picker.css",
+        "status": 200,
+        "bytes": 3677,
+        "mime": "text/css",
+        "pass": true
+      },
+      {
+        "path": "/route-map/map-picker.js",
+        "status": 200,
+        "bytes": 12255,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/route-map/photo-recognizer.js",
+        "status": 200,
+        "bytes": 7815,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/route-map/route-map.css",
+        "status": 200,
+        "bytes": 9163,
+        "mime": "text/css",
+        "pass": true
+      },
+      {
+        "path": "/route-map/route-map.js",
+        "status": 200,
+        "bytes": 19554,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tessdata/ASSET_SOURCE.txt",
+        "status": 200,
+        "bytes": 408,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/tessdata/LICENSE",
+        "status": 200,
+        "bytes": 11358,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/tessdata/jpn.traineddata.gz",
+        "status": 200,
+        "bytes": 1523492,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/ASSET_SOURCE.txt",
+        "status": 200,
+        "bytes": 367,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/LICENSE.tesseract-core",
+        "status": 200,
+        "bytes": 11358,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/LICENSE.tesseract.js",
+        "status": 200,
+        "bytes": 11357,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/LICENSE.txt",
+        "status": 200,
+        "bytes": 149,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-lstm.wasm",
+        "status": 200,
+        "bytes": 2859424,
+        "mime": "application/wasm",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-lstm.wasm.js",
+        "status": 200,
+        "bytes": 3938277,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-simd-lstm.wasm",
+        "status": 200,
+        "bytes": 2859709,
+        "mime": "application/wasm",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-simd-lstm.wasm.js",
+        "status": 200,
+        "bytes": 3938657,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-simd.wasm",
+        "status": 200,
+        "bytes": 3457317,
+        "mime": "application/wasm",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-simd.wasm.js",
+        "status": 200,
+        "bytes": 4735153,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core.wasm",
+        "status": 200,
+        "bytes": 3457035,
+        "mime": "application/wasm",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core.wasm.js",
+        "status": 200,
+        "bytes": 4734777,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract.min.js",
+        "status": 200,
+        "bytes": 66695,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/worker.min.js",
+        "status": 200,
+        "bytes": 123724,
+        "mime": "text/javascript",
+        "pass": true
+      }
+    ]
+  },
+  "production_assets": {
+    "url": "https://japan-train-reminder.pages.dev",
+    "checked": 74,
+    "passed": 74,
+    "failed": [],
+    "results": [
+      {
+        "path": "/404.html",
+        "status": 200,
+        "bytes": 7335,
+        "mime": "text/html",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/AQy_3PqcB0n-MfI4H5n5B/_buildManifest.js",
+        "status": 200,
+        "bytes": 581,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/AQy_3PqcB0n-MfI4H5n5B/_ssgManifest.js",
+        "status": 200,
+        "bytes": 80,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/121.736f68f6a70261c4.js",
+        "status": 200,
+        "bytes": 98659,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/255-15b9cc804e0d9c7d.js",
+        "status": 200,
+        "bytes": 174363,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/434-1b246a842f0929ab.js",
+        "status": 200,
+        "bytes": 3033221,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/4bd1b696-c023c6e3521b1417.js",
+        "status": 200,
+        "bytes": 173019,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/746.86ab08c7e89bfa62.js",
+        "status": 200,
+        "bytes": 13204,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/app/_not-found/page-ee6abbed7f14f601.js",
+        "status": 200,
+        "bytes": 2670,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/app/layout-3951abcff9d497fc.js",
+        "status": 200,
+        "bytes": 195,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/app/manifest.webmanifest/route-2534fbfff20bd8f4.js",
+        "status": 200,
+        "bytes": 131,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/app/page-3bb3c0133b539d2b.js",
+        "status": 200,
+        "bytes": 91025,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/framework-28b60818f5cffd83.js",
+        "status": 200,
+        "bytes": 219011,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/main-82749457c6ba96e0.js",
+        "status": 200,
+        "bytes": 128517,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/main-app-47cb54299c348fe9.js",
+        "status": 200,
+        "bytes": 557,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/pages/_app-7d307437aca18ad4.js",
+        "status": 200,
+        "bytes": 234,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/pages/_error-cb2a52f75f2162e2.js",
+        "status": 200,
+        "bytes": 218,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/polyfills-42372ed130431b0a.js",
+        "status": 200,
+        "bytes": 112594,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/chunks/webpack-d20ec966010ec74e.js",
+        "status": 200,
+        "bytes": 3411,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/css/f98d800b84b528cf.css",
+        "status": 200,
+        "bytes": 18697,
+        "mime": "text/css",
+        "pass": true
+      },
+      {
+        "path": "/_next/static/media/ort.wasm.min.482e8cdc.mjs",
+        "status": 200,
+        "bytes": 48442,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/data/README.md",
+        "status": 200,
+        "bytes": 1087,
+        "mime": "text/markdown",
+        "pass": true
+      },
+      {
+        "path": "/data/lines.json",
+        "status": 200,
+        "bytes": 1304307,
+        "mime": "application/json",
+        "pass": true
+      },
+      {
+        "path": "/data/stations.json",
+        "status": 200,
+        "bytes": 1724635,
+        "mime": "application/json",
+        "pass": true
+      },
+      {
+        "path": "/icon.svg",
+        "status": 200,
+        "bytes": 301,
+        "mime": "image/svg+xml",
+        "pass": true
+      },
+      {
+        "path": "/index.html",
+        "status": 200,
+        "bytes": 6930,
+        "mime": "text/html",
+        "pass": true
+      },
+      {
+        "path": "/index.txt",
+        "status": 200,
+        "bytes": 3824,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/LICENSE",
+        "status": 200,
+        "bytes": 1395,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/README.md",
+        "status": 200,
+        "bytes": 935,
+        "mime": "text/markdown",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/images/layers-2x.png",
+        "status": 200,
+        "bytes": 1259,
+        "mime": "image/png",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/images/layers.png",
+        "status": 200,
+        "bytes": 696,
+        "mime": "image/png",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/images/marker-icon-2x.png",
+        "status": 200,
+        "bytes": 2464,
+        "mime": "image/png",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/images/marker-icon.png",
+        "status": 200,
+        "bytes": 1466,
+        "mime": "image/png",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/images/marker-shadow.png",
+        "status": 200,
+        "bytes": 618,
+        "mime": "image/png",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/leaflet.css",
+        "status": 200,
+        "bytes": 14806,
+        "mime": "text/css",
+        "pass": true
+      },
+      {
+        "path": "/leaflet/leaflet.js",
+        "status": 200,
+        "bytes": 147552,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/manifest.webmanifest",
+        "status": 200,
+        "bytes": 255,
+        "mime": "application/manifest+json",
+        "pass": true
+      },
+      {
+        "path": "/manus-routes.json",
+        "status": 200,
+        "bytes": 200,
+        "mime": "application/json",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/ASSET_SOURCE.txt",
+        "status": 200,
+        "bytes": 864,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/MODEL_LICENSE.txt",
+        "status": 200,
+        "bytes": 11357,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/PP-OCRv5_mobile_det_infer.onnx",
+        "status": 200,
+        "bytes": 4748769,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/PP-OCRv5_mobile_rec_infer.onnx",
+        "status": 200,
+        "bytes": 16559278,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/WRAPPER_LICENSE.txt",
+        "status": 200,
+        "bytes": 1080,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ocr-v5/ppocrv5_dict.txt",
+        "status": 200,
+        "bytes": 74014,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ort/ASSET_SOURCE.txt",
+        "status": 200,
+        "bytes": 601,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ort/LICENSE.txt",
+        "status": 200,
+        "bytes": 1073,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/ort/ort-wasm-simd-threaded.mjs",
+        "status": 200,
+        "bytes": 24218,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/ort/ort-wasm-simd-threaded.wasm",
+        "status": 200,
+        "bytes": 13961845,
+        "mime": "application/wasm",
+        "pass": true
+      },
+      {
+        "path": "/railmap-launcher.js",
+        "status": 200,
+        "bytes": 5900,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/route-map/index.html",
+        "status": 200,
+        "bytes": 2311,
+        "mime": "text/html",
+        "pass": true
+      },
+      {
+        "path": "/route-map/line-browser.html",
+        "status": 200,
+        "bytes": 8206,
+        "mime": "text/html",
+        "pass": true
+      },
+      {
+        "path": "/route-map/map-data.js",
+        "status": 200,
+        "bytes": 6355,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/route-map/map-picker.css",
+        "status": 200,
+        "bytes": 3677,
+        "mime": "text/css",
+        "pass": true
+      },
+      {
+        "path": "/route-map/map-picker.js",
+        "status": 200,
+        "bytes": 12255,
+        "mime": "application/javascript",
+        "pass": true
+      },
+      {
+        "path": "/route-map/photo-recognizer.js",
+        "status": 200,
+        "bytes": 7815,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/route-map/route-map.css",
+        "status": 200,
+        "bytes": 9163,
+        "mime": "text/css",
+        "pass": true
+      },
+      {
+        "path": "/route-map/route-map.js",
+        "status": 200,
+        "bytes": 19554,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tessdata/ASSET_SOURCE.txt",
+        "status": 200,
+        "bytes": 408,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/tessdata/LICENSE",
+        "status": 200,
+        "bytes": 11358,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/tessdata/jpn.traineddata.gz",
+        "status": 200,
+        "bytes": 1523492,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/ASSET_SOURCE.txt",
+        "status": 200,
+        "bytes": 367,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/LICENSE.tesseract-core",
+        "status": 200,
+        "bytes": 11358,
+        "mime": "application/octet-stream",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/LICENSE.tesseract.js",
+        "status": 200,
+        "bytes": 11357,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/LICENSE.txt",
+        "status": 200,
+        "bytes": 149,
+        "mime": "text/plain",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-lstm.wasm",
+        "status": 200,
+        "bytes": 2859424,
+        "mime": "application/wasm",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-lstm.wasm.js",
+        "status": 200,
+        "bytes": 3938277,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-simd-lstm.wasm",
+        "status": 200,
+        "bytes": 2859709,
+        "mime": "application/wasm",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-simd-lstm.wasm.js",
+        "status": 200,
+        "bytes": 3938657,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-simd.wasm",
+        "status": 200,
+        "bytes": 3457317,
+        "mime": "application/wasm",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core-simd.wasm.js",
+        "status": 200,
+        "bytes": 4735153,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core.wasm",
+        "status": 200,
+        "bytes": 3457035,
+        "mime": "application/wasm",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract-core.wasm.js",
+        "status": 200,
+        "bytes": 4734777,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/tesseract.min.js",
+        "status": 200,
+        "bytes": 66695,
+        "mime": "text/javascript",
+        "pass": true
+      },
+      {
+        "path": "/tesseract/worker.min.js",
+        "status": 200,
+        "bytes": 123724,
+        "mime": "text/javascript",
+        "pass": true
+      }
+    ]
+  },
+  "production_flows": {
+    "e2e": {
+      "map_origin_destination": {
+        "origin": "東京",
+        "destination": "静岡",
+        "direct_marker_clicked": true,
+        "company_or_line_not_required": true,
+        "stop_confirmation_not_bypassed": true,
+        "gps_not_started": true
+      },
+      "mobile": {
+        "widths": [
+          320,
+          360,
+          375,
+          393,
+          414,
+          430,
+          768
+        ],
+        "no_overflow": true,
+        "buttons_inside_viewport": true,
+        "close_preserves_state": true
+      },
+      "fallback": {
+        "city_move_without_route": true,
+        "failed_location_does_not_block_map": true,
+        "escape_closes_dialog": true
+      },
+      "fare_map_to_reminder": {
+        "ocr_origin_preserved": "代々木",
+        "map_destination": "四ツ谷",
+        "manual_warning_station": "千駄ヶ谷",
+        "gps_not_started": true
+      },
+      "changed_ticket_destination": {
+        "ocr_origin": "品川",
+        "original_train_preserved_for_display": true,
+        "new_destination": "掛川",
+        "old_stop_proof_cleared": true
+      },
+      "page_errors": []
+    },
+    "edge": {
+      "ambiguous_origin": {
+        "name": "府中",
+        "chosen_region": "徳島",
+        "confirmation_required": true,
+        "original_name_not_changed": true,
+        "regional_ids_retained": true
+      },
+      "destination_identity_after_clear_origin": {
+        "name": "大久保",
+        "tokyo_ids": [
+          "p1745:003604"
+        ],
+        "kyoto_same_name_not_substituted": true,
+        "reset_releases_identity": true
+      },
+      "page_errors": []
+    },
+    "gps": {
+      "ticket_to_gps_alert": {
+        "origin": "品川",
+        "destination": "静岡",
+        "train": "KODAMA 663",
+        "warning_station": "三島",
+        "notification_once": true,
+        "audible_beep_calls": 3,
+        "next_calls": [
+          "新富士",
+          "静岡"
+        ],
+        "real_track_simulated_gps": true
+      },
+      "arrival": {
+        "destination": "静岡",
+        "watch_stopped": true
+      },
+      "js_errors": [],
+      "app_post_requests": []
+    },
+    "hk": {
+      "hk": {
+        "origin": "荃灣",
+        "destination": "美孚",
+        "warning_station": "葵芳",
+        "arrived": true,
+        "notification_once": true
+      },
+      "hk_transfer": {
+        "origin": "荃灣",
+        "destination": "香港",
+        "completed_both_legs": true,
+        "reminders_each_leg": true,
+        "width_320_no_overflow": true
+      },
+      "page_errors": []
+    }
+  },
+  "limits": "Simulated browser/GPS/notification/audio tests; no real train ride, underground or background GPS guarantee. OSM tiles intercepted for automated pan/zoom; real basemap inspected once."
+}

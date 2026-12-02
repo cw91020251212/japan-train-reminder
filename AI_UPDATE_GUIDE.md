@@ -111,3 +111,13 @@ JTR_EXPORT=1 npm run build
 若票面起站有相隔很遠的同名地點，不可聲稱已定位到票面起站附近；先要求在地圖確認同名起站地點，再保留該 ID 限制。改目的站或地理身份時要清除舊停站確認。地圖目的站身份亦需保留到「清起站／轉乘設定」及 nextRows／nextLeg，不可只留下 name 再以全國同名候選取代目的地。
 
 底圖遵守 OSM 可見 attribution、正常瀏覽器 Referer／快取及不預抓規則；自動 pan／zoom 測試需攔截底圖請求。底圖失敗仍可見本機站點及鐵路線，但不是離線地圖。新增 map-picker、map-data、Leaflet CSS／JS／images／LICENSE、進階頁及原 OCR 全部資產均需進入機器生成 manifest，不能以固定檔案數或只查首頁判定完整。發布結果請以後續本輪實測紀錄為準。
+
+### 地圖版已驗收的正式發布
+
+應用提交 `38cec4bef3f6ec14282e592ce5622d4a239442ec` 已同步 GitHub main。Preview `74cd2e0e-c02b-4344-ab21-dfe5e6893e0d` 驗收後，用其完整 files manifest 建立 production `4da6dc0d-af51-4a6d-bd25-3d3450ee30b1`；Cloudflare 回報 production/main/deploy success（2026-12-02T13:55:22Z），canonical 指向此版本。發布前原正式版本仍為 `367c2898-de4b-4e76-8ffa-4c1e2ce33b0f`，保留可回滾。Preview 和原正式網址各 74/74 HTTP、MD5／SHA-256、MIME 通過，包含全部原 OCR／香港／進階頁依賴及新增 Leaflet／地圖資產；74 是此 build 的實際數量，不是之後可硬編碼的完整性標準。
+
+181 項 Vitest、TypeScript、靜態匯出通過。主流程在正式站驗證金額票代々木保留→圖上點四ツ谷→手動千駄ヶ谷提前兩站提醒；改原票下車站為掛川後保留品川及原列車顯示，但舊停站依據不沿用。全 8,180 地理圖點／8,887 catalog 身份通過父頁驗證，767 原始折線保留。掛川不同月台相隔約 134m，故同名分組採互相不超過 300m 的附近地點集合；這只保留可選的地理身份，不能當作轉乘、直達或停站證明。
+
+320、360、375、393、414、430、768px 地圖／關閉／確認按鈕均不出界；Escape 可從 iframe 關閉，恢復頁面捲動；定位失敗不阻擋選站。同名府中確認徳島起站地點後保留其 ID；東京大久保清起站後仍不混入京都大久保，重置才解除身份。正式站亦重驗原 KODAMA 663 票→模擬 GPS 三島一次通知及三次蜂鳴 API 呼叫→静岡停止 watch，以及香港同線和两段轉乘的提醒。這是瀏覽器模擬，不是實乘、背景／地下定位或全日本自動轉乘保證。真實底圖僅做單次正常瀏覽；自動 pan／zoom 檢查攔截 OSM tiles，測試照片未加入公開資產，通知／音效為 instrumented API。
+
+本輪程式修改均在 `japan-train-reminder-restore` 工作副本，不在原 dirty worktree 執行 reset、clean 或覆寫。逐檔及功能結果摘要保存於 `docs/map-picker-validation-2026-12-02.json`，供下一位維護者核對；後續只提交驗收文件不需要重新部署相同應用 build。

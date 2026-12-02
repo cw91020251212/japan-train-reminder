@@ -79,7 +79,7 @@ JTR_EXPORT=1 npm run build
 
 這次失誤不是 OCR 程式被刪掉，而是 Cloudflare Pages Direct Upload 使用了只有 26 檔的 manifest。首頁與 OCR 按鈕仍然存在，PP-OCRv5 偵測／辨識模型、字典及 ONNX Runtime MJS／WASM 卻沒有被上傳；本機 `public/` 裡有資產，不能代表正式網站也有。結果是介面看似完整，實際 OCR 無法載入執行所需檔案。另一版本加入 route-map 時，採用它的 manifest 卻沒有把仍需要的 OCR 資產一起帶上，這正是本次要記住的部署疏漏。
 
-修復時沒有退回舊版：把 route-map 版本的頁面與資料，和上一個 OCR 正常版本的完整執行資產合併為 64 檔 manifest，再部署 preview 及 production；正式站 11 項關鍵 URL 全部通過 HTTP／大小／MIME／MD5 核對，並用原始測試車票完成正式 OCR 到停站與提醒點的 E2E 驗收。部署識別及逐項證據見專案外的 `japan-train-reminder-release.md`。
+沒有退回舊版：route-map 版本頁面與資料加上上一個 OCR 正常版本的執行資產，合併為 64 檔 manifest。受損 production 是 `6b4b22dd-2ca9-49cc-ae82-1b24369b02ab`，修復 preview 是 `c12923e9-e9bc-40f7-a97e-0e49f231e2e2`，修復 production 是 `a3f21a4a-1c0a-49a0-8261-c1ef6a83e9de`。正式站 11 項關鍵 URL 全部通過 HTTP／大小／MIME／MD5 核對；原始測試車票 E2E 成功讀出品川→静岡、KODAMA 663、14:34→15:51、七個停站及三島提醒點。
 
 下次遇到 Direct Upload、回退或跨版本合併，必須先盤點**目前正式版的所有功能依賴**，再比對最終 `out/`、manifest 與版本差異；不得只挑最新或檔案較少的 manifest 直接發布。至少逐項確認 OCR 模型、字典、runtime wrapper、WASM，以及 route-map 頁面／程式／資料都在最終輸出及 manifest 中；preview 與 production 都要檢查資產，production 還要用已知車票走完整流程。首頁 200、按鈕可見、build 成功或 Cloudflare 顯示 deploy success，任何一項都不能單獨當作功能驗收。若有一項關鍵資產或 E2E 未通過，停止宣布完成，修正 manifest 後重驗；保留最近可回滾的正式 deployment。
 

@@ -83,6 +83,18 @@ JTR_EXPORT=1 npm run build
 
 下次遇到 Direct Upload、回退或跨版本合併，必須先盤點**目前正式版的所有功能依賴**，再比對最終 `out/`、manifest 與版本差異；不得只挑最新或檔案較少的 manifest 直接發布。至少逐項確認 OCR 模型、字典、runtime wrapper、WASM，以及 route-map 頁面／程式／資料都在最終輸出及 manifest 中；preview 與 production 都要檢查資產，production 還要用已知車票走完整流程。首頁 200、按鈕可見、build 成功或 Cloudflare 顯示 deploy success，任何一項都不能單獨當作功能驗收。若有一項關鍵資產或 E2E 未通過，停止宣布完成，修正 manifest 後重驗；保留最近可回滾的正式 deployment。
 
+## 2026-12-02 19:49 日本功能恢復後的版本
+
+本輪已把原工作樹保留但從未提交的日本改進，以最新含香港版的 GitHub `cd1a744` 為基底合併；應用程式及完整依賴已提交、推送為 `d616447d0fed6a39461efc85fffb0e333cfb5c06`。恢復 OCR 接成行程、金額票只補下車站、下車站選單、實際停站與正反方向、GPS 失敗手動接續、重新試／重置，以及手機圓角、dock 邊界及折疊資訊。香港版路線資料不回退；另外修正特殊站標籤令下一站「到達」掣消失的原有問題，標籤和按鈕現可並存。
+
+路線圖曾只存在某次 Direct Upload 而未在 GitHub 中；本輪从可核對的舊正式部署收回 `/route-map/`、`/data/`、`/railmap-launcher.js` 及路線圖 Tesseract 資產，存入 `public/` 並隨提交保存。返回主頁會選日本版，保留唯一站名／公司／路線候選限制；重置解除該限制。主頁車票 OCR 使用 PP-OCRv5，路線圖相片 OCR 使用 Tesseract，不可互相當作已替代全部依賴。
+
+本輪 preview `84403ba6-afe5-4279-9078-00e3663a2531` 通過後，發布 production `367c2898-de4b-4e76-8ffa-4c1e2ce33b0f`（2026-12-02T11:47:12Z，production/main/deploy success），Cloudflare canonical production 已指向此版本。發布前核對的上一個正式部署是 `506a126b-7386-40a7-9cd7-dbf05a7e8330`，保留可回滾。兩邊採完全相同的 61 檔機器生成 manifest，HTTP、MD5／SHA-256、適用 MIME 各 61/61 通過；61 是本輪 build 的實際檔案數，不是以檔案較少為目標，也不可硬編碼為未來版本的完整性標準。
+
+156 項 Vitest、TypeScript 與靜態匯出通過。原始品川→静岡票在正式站讀出 KODAMA 663，模擬 N02 軌跡 GPS 後三島只發一次提醒／三次蜂鳴 API 呼叫，静岡結束並停止 watch；金額票選四ツ谷、改目的站重新核對停站、重置、路線圖唯一候選與香港同線／轉車路段均實際互動通過。Preview 與正式站的 320、360、375、393、414、430、768px 均無水平溢出，dock／停止掣在視口內，欄位圓角保留。這些是瀏覽器模擬驗收，沒有真實乘車或地下／背景定位保證。照片未上傳公開資產，通知與音效均用測試 API 截取，未發真實外部通知。
+
+原本 `/home/ubuntu/work/japan-train-reminder` 未提交及未追蹤內容完全保留；恢復在隔離副本完成，沒有 reset、clean 或覆寫原工作樹。官方 OCR 字典最後的空白符及原廠授權檔尾端換行原樣保留，不應為通過一般 whitespace lint 改壞字典或資產 hash。另有建置／開發工具依賴 audit 警告尚未在本輪主版本升級；靜態部署不包含 Vitest 開發伺服器，後續依賴升級應另行測試，不執行無檢查的 `npm audit fix --force`。
+
 ## 官方參考資料
 
 [1]: https://developers.cloudflare.com/pages/get-started/direct-upload/ "Cloudflare Pages Direct Upload"

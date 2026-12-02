@@ -44,6 +44,6 @@ PP-OCRv5 本機 OCR 已讀取五張提供原圖，模型／相片隱私、進度
 - [x] 恢復「重新試／重置」、折疊非必要資訊、欄位圓角及窄屏 dock／停止掣邊界。全 156 項 Vitest、TypeScript 與靜態匯出通過；原始五張車票與行程 E2E、下車站選擇及重置通過；320、360、375、393、414、430、768px 均無水平溢出。
 - [x] 從先前已驗證的 Cloudflare deployment 收回未進 Git 的路線圖、站點資料與 Tesseract 相片辨識資產，逐檔 MD5 核對後存入 `public/`。修正返回主頁時日本／香港選擇页過早消耗參數、身份篩選 MutationObserver 反覆更新與重置後殘留限制；路線圖返回日本、唯一候選及重置解除限制的實際互動通過。
 - [x] 保留香港原有路線資料與介面；實際驗收發現特殊站標籤令下一站「到達」掣缺失，做最小修正讓標籤和按鈕並存。荃灣→美孚在葵芳提前兩站提醒並完成到站；荃灣→香港兩段轉車流程及每段提醒通過，320px 無溢出。
-- [ ] 將本輪完整恢復程式和必要資產提交、推送 GitHub main；再先 preview、後 production Direct Upload，並核對正式完整資產及原始車票到提醒的流程。Git 推送不能冒稱已部署。
+- [x] 本輪完整恢復程式和必要資產已提交、推送 GitHub main：`d616447d0fed6a39461efc85fffb0e333cfb5c06`。Preview `84403ba6-afe5-4279-9078-00e3663a2531` 通過後发布 production `367c2898-de4b-4e76-8ffa-4c1e2ce33b0f`，canonical 指向新版本，production/main/deploy success。兩邊 61/61 HTTP、MD5／SHA-256、MIME 通過；正式原票到模擬 GPS 三島提醒／静岡结束、下車站選擇、重置、路線圖、香港同線及轉車均通过；七個窄屏尺寸無溢出。Git 推送和 Direct Upload 均有各自證據，未當作同一動作。
 
 本輪測試以原始車票與瀏覽器模擬 GPS／通知／聲音 API 驗證，未實際乘車；既有資料覆蓋、地下定位、背景執行、即時班表及坐反車偵測限制仍保留。依賴 audit 另有 Next/PostCSS 和 Vitest/Tinypool 的建置／開發工具警告；本輪未執行破壞性 `npm audit fix --force` 或主版本升級，靜態站不部署開發測試伺服器。

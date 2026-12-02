@@ -151,6 +151,7 @@ h1 { font-size: 1.85rem; margin: 0.15rem 0 0; font-weight: 700; line-height: 1.2
 .journey-stops { padding-left: 1.4rem; line-height: 1.6; }
 .journey-stops [data-journey-trigger] { color: var(--green); }
 .journey-trigger { padding: 0.7rem; border-radius: 8px; background: #e4f5ef; font-weight: 700; line-height: 1.5; }
+.journey-next { padding: 0.65rem; margin: 0.65rem 0; border-radius: 10px; background: #e4f5ef; color: #173c38; font-weight: 700; line-height: 1.4; }
 .journey-stop-choice { margin-top: 0.75rem; }
 .journey-stop-choice details { margin-top: 0.7rem; }
 .journey-stop-list { max-height: 16rem; overflow-y: auto; }
@@ -513,6 +514,7 @@ h1 { font-size: 1.85rem; margin: 0.15rem 0 0; font-weight: 700; line-height: 1.2
 
 .dock > button, .dock-row > button { min-width: 0; max-width: 100%; }
 .dock-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
+.dock-row > button:only-child { grid-column: 1 / -1; }
 
 .banner {
   margin: 0.9rem 1rem 0;

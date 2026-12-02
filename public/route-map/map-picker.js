@@ -7,6 +7,8 @@ const $ = (id) => document.getElementById(id);
 const status = (text) => { $('map-status').textContent = text; };
 let map, data, picked = null, origin = null;
 const fixedOriginName = params.get('fixedOrigin') || null;
+let selectingOrigin = params.get('select') === 'origin' && !fixedOriginName;
+let retainedDestination = null;
 let needsOriginConfirmation = false, originConfirmed = false;
 const markers = [], tracks = [];
 let trackLayer, markerLayer;
@@ -32,9 +34,15 @@ function updateSelection() {
   $('origin-label').hidden = !origin && !fixedOriginName;
   $('origin-label').textContent = fixedOriginName ? `${needsOriginConfirmation && !originConfirmed ? '待確認車票起站地點' : '車票起站'}：${fixedOriginName}` : origin ? `起站：${origin.name}` : '';
   $('pick-origin').hidden = !!fixedOriginName && (!needsOriginConfirmation || originConfirmed);
-  $('pick-origin').textContent = fixedOriginName ? '確認這個起站' : '設為起站';
-  $('pick-origin').disabled = !picked || !!(fixedOriginName && picked.name !== fixedOriginName);
+  $('pick-origin').textContent = fixedOriginName ? '確認這個起站' : selectingOrigin ? '下一步：設定提醒' : '設為起站';
+  $('pick-origin').classList.toggle('primary', selectingOrigin);
+  $('pick-origin').disabled = !picked || !!(fixedOriginName && picked.name !== fixedOriginName) || !!(selectingOrigin && retainedDestination && picked.name === retainedDestination.name);
+  $('pick-destination').hidden = selectingOrigin;
   $('pick-destination').disabled = !picked || !!(origin && picked.id === origin.id) || (needsOriginConfirmation && !originConfirmed);
+  $('selection-next').hidden = !picked;
+  $('selection-next').textContent = selectingOrigin ? retainedDestination && picked?.name === retainedDestination.name ? '上車站與落車站相同，請另選上車站。' : `上車站已選；落車站保留「${retainedDestination?.name || ''}」。`
+    : needsOriginConfirmation && !originConfirmed ? '先點票面起站地點，再按「確認這個起站」。'
+    : origin && picked?.id === origin.id ? '這是上車站，請另選落車站。' : '按「下一步」確認落車站，返回設定提醒。';
   $('origin-view').hidden = !origin;
 }
 function selectPoint(point, move = false) {
@@ -153,6 +161,11 @@ $('origin-view').addEventListener('click', () => { if (origin) map.setView([orig
 $('show-tracks').addEventListener('change', renderTracks);
 $('pick-origin').addEventListener('click', () => {
   if (!picked || (fixedOriginName && (!needsOriginConfirmation || picked.name !== fixedOriginName))) return;
+  if (selectingOrigin && retainedDestination) {
+    if (picked.name === retainedDestination.name) return;
+    finishSelection({ origin: picked, destination: retainedDestination });
+    return;
+  }
   origin = picked;
   originConfirmed = !!fixedOriginName;
   picked = null;
@@ -163,6 +176,9 @@ $('pick-origin').addEventListener('click', () => {
 $('pick-destination').addEventListener('click', () => {
   if (!picked || (origin && picked.id === origin.id) || (needsOriginConfirmation && !originConfirmed)) return;
   const selection = { origin: fixedOriginName && !originConfirmed ? null : origin, destination: picked };
+  finishSelection(selection);
+});
+function finishSelection(selection) {
   if (embedded) {
     window.parent.postMessage({ type: 'jtr-map-destination', selection }, location.origin);
   } else {
@@ -173,7 +189,7 @@ $('pick-destination').addEventListener('click', () => {
       status('無法接回提醒器，請在主頁按「在地圖揀站」再選。');
     }
   }
-});
+}
 $('locate').addEventListener('click', () => {
   if (!map || locating) return;
   if (!navigator.geolocation) { status('這個瀏覽器不能定位；可按城市或拖動地圖。'); return; }
@@ -217,6 +233,7 @@ async function init() {
   });
   origin = pointWithIds(fixedOriginName || params.get('origin'), params.get('originIds'));
   picked = pointWithIds(params.get('destination'), params.get('destinationIds'));
+  if (selectingOrigin) { retainedDestination = picked; picked = null; selectingOrigin = !!retainedDestination; }
   if (fixedOriginName) {
     const candidates = data.points.filter((point) => point.name === fixedOriginName);
     needsOriginConfirmation = candidates.length > 1 && candidates.some((point) => distanceMeters(point, candidates[0]) > 1500);
@@ -227,8 +244,10 @@ async function init() {
   }
   if (origin) map.setView([origin.lat, origin.lng], 14);
   else if (picked) map.setView([picked.lat, picked.lng], 14);
+  else if (retainedDestination) map.setView([retainedDestination.lat, retainedDestination.lng], 14);
   $('station-search').disabled = false;
   map.on('moveend', () => { renderTracks(); renderStations(); });
+  new ResizeObserver(() => map.invalidateSize()).observe($('map'));
   map.on('click', () => { $('search-results').hidden = true; });
   updateSelection();
   renderTracks();
@@ -237,6 +256,6 @@ async function init() {
     status(`車票起站「${fixedOriginName}」有同名地點，先點圖上正確的起站並確認，再選落車站。`);
     $('station-search').value = fixedOriginName;
     showSearch();
-  } else status(fixedOriginName ? `已保留車票起站「${fixedOriginName}」，直接點圖上落車站。` : '直接點站名或圓點揀站；可拖動、放大地圖。');
+  } else status(selectingOrigin ? `落車站「${retainedDestination?.name || ''}」已保留，請點你上車的站。` : fixedOriginName ? `已保留車票起站「${fixedOriginName}」，直接點圖上落車站。` : '直接點站名或圓點揀站；可拖動、放大地圖。');
 }
 init().catch((error) => { status(error.message || '地圖未能載入，請重新開啟。'); $('locate').disabled = true; });

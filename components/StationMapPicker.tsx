@@ -3,10 +3,11 @@
 import { useEffect, useRef } from "react";
 import { validateMapSelection, type MapSelection, type MapStationPoint } from "../lib/map-selection";
 
-export default function StationMapPicker({ fixedOrigin, selection, destination, onSelect, onClose }: {
+export default function StationMapPicker({ fixedOrigin, selection, destination, purpose = "destination", onSelect, onClose }: {
   fixedOrigin: string | null;
   selection: { origin: MapStationPoint | null; destination: MapStationPoint | null };
   destination: string;
+  purpose?: "origin" | "destination";
   onSelect: (selection: MapSelection) => void;
   onClose: () => void;
 }) {
@@ -37,6 +38,7 @@ export default function StationMapPicker({ fixedOrigin, selection, destination, 
     return () => window.removeEventListener("message", receive);
   }, [onSelect, onClose]);
   const params = new URLSearchParams();
+  params.set("select", purpose);
   if (fixedOrigin) params.set("fixedOrigin", fixedOrigin);
   if (selection.origin && (!fixedOrigin || selection.origin.name === fixedOrigin)) {
     if (!fixedOrigin) params.set("origin", selection.origin.name);
@@ -45,7 +47,7 @@ export default function StationMapPicker({ fixedOrigin, selection, destination, 
   if (destination) params.set("destination", destination);
   if (selection.destination?.name === destination) params.set("destinationIds", JSON.stringify(selection.destination.ids));
   return <dialog ref={dialogRef} className="station-map-dialog" aria-labelledby="station-map-title" onCancel={(event) => { event.preventDefault(); onClose(); }}>
-    <div className="station-map-heading"><h2 id="station-map-title">在地圖揀站</h2><button type="button" className="secondary" autoFocus onClick={onClose} aria-label="關閉地圖">關閉</button></div>
+    <div className="station-map-heading"><h2 id="station-map-title">{purpose === "origin" ? "揀上車站" : "在地圖揀站"}</h2><button type="button" className="secondary" autoFocus onClick={onClose} aria-label="關閉地圖">關閉</button></div>
     <iframe ref={frameRef} src={`/route-map/index.html?${params}`} title="直接點車站的日本地圖" allow="geolocation 'self'" />
   </dialog>;
 }

@@ -27,8 +27,9 @@
   <main id="map" aria-label="可拖動及縮放的日本車站地圖"></main>
   <footer class="selection">
     <p id="origin-label" hidden></p>
-    <strong id="selected-name">點圖上的車站</strong>
-    <div class="pick-actions"><button type="button" id="pick-origin" disabled>設為起站</button><button type="button" id="pick-destination" class="primary" disabled>選為落車站</button></div>
+    <strong id="selected-name" aria-live="polite">點圖上的車站</strong>
+    <p id="selection-next" role="status" hidden></p>
+    <div class="pick-actions"><button type="button" id="pick-origin" disabled>設為起站</button><button type="button" id="pick-destination" class="primary" disabled>下一步：設定提醒</button></div>
     <details class="map-more"><summary>更多</summary><label><input type="checkbox" id="show-tracks" checked> 顯示鐵路線</label><a href="./line-browser.html" target="_blank" rel="noopener">單線站序（進階）</a><a href="/data/README.md" target="_blank" rel="noopener">車站資料來源</a></details>
   </footer>
 </body>

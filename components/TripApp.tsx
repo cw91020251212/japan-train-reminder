@@ -117,6 +117,8 @@ export default function TripApp() {
   const [ocrResult, setOcrResult] = useState<ReturnType<typeof applyOcrText> | null>(null);
   const [activeTicketJourney, setActiveTicketJourney] = useState<TicketJourney | null>(null);
   const [mapOpen, setMapOpen] = useState(false);
+  const [mapPurpose, setMapPurpose] = useState<"origin" | "destination">("destination");
+  const [mapGeneral, setMapGeneral] = useState(false);
   const [mapOrigin, setMapOrigin] = useState<MapStationPoint | null>(null);
   const [mapDestination, setMapDestination] = useState<MapStationPoint | null>(null);
   const journeyTicket = useMemo(() => ocrResult
@@ -221,15 +223,16 @@ export default function TripApp() {
   async function onPhoto(file: File | undefined) {
     if (!file || ocrBusy) return;
     const controller = new AbortController();
+    const retainedDestination = mapDestination;
     ocrAbortRef.current = controller;
     setOcrBusy(true);
     setOcrProgress(0);
     setOcrResult(null);
     setMapOrigin(null);
-    setMapDestination(null);
+    setMapGeneral(false);
     setMapOpen(false);
     setActiveTicketJourney(null);
-    setQuery("");
+    setQuery(retainedDestination?.name ?? "");
     setOcrExactName(null);
     setOcrNote("準備相片。相片只留在記憶體，不上傳、不儲存。");
     stopMoving();
@@ -248,12 +251,14 @@ export default function TripApp() {
         },
       });
       if (ocrAbortRef.current !== controller || controller.signal.aborted) return;
-      setQuery(applied.query);
-      setOcrExactName(applied.query || null);
+      setQuery(retainedDestination?.name ?? applied.query);
+      setOcrExactName(retainedDestination ? null : applied.query || null);
       setOcrResult(applied);
-      setSelected(applied.selected);
+      setSelected(retainedDestination ? null : applied.selected);
       setOcrNote(
-        applied.ticketKind === "fare-zone"
+        retainedDestination
+          ? `已保留地圖落車站「${retainedDestination.name}」。請核對車票起站及這趟停站。`
+          : applied.ticketKind === "fare-zone"
           ? applied.fareZoneText?.includes("未讀清")
             ? "已保留金額票的上車站。區間字樣未讀清，票價不決定目的站；補落車站後會接成行程。"
             : "已保留金額票的上車站。補你要落車的站，就能繼續設定這趟提醒。"
@@ -297,12 +302,20 @@ export default function TripApp() {
   }, []);
 
   useEffect(() => {
-    if (ocrResult) journeyPanelRef.current?.scrollIntoView({ block: "start" });
-  }, [ocrResult]);
+    if (!ocrResult && !mapDestination && !mapOrigin) return;
+    const frame = window.requestAnimationFrame(() => journeyPanelRef.current?.scrollIntoView({ block: "start" }));
+    return () => window.cancelAnimationFrame(frame);
+  }, [ocrResult, mapDestination, mapOrigin]);
+
+  function openMap(purpose: "origin" | "destination" = "destination") {
+    setMapPurpose(purpose);
+    setMapOpen(true);
+  }
 
   function applyMapSelection(selection: MapSelection) {
     stopMoving();
     setMode("idle");
+    setMapGeneral(false);
     if (!ocrResult?.departureStation || selection.origin?.name === ocrResult.departureStation) setMapOrigin(selection.origin);
     setMapDestination(selection.destination);
     setQuery(selection.destination.name);
@@ -740,6 +753,7 @@ export default function TripApp() {
     setOcrNote(null);
     setOcrExactName(null);
     setMapOrigin(null);
+    setMapGeneral(true);
     setSelected(null);
     clearTransfer();
     resetMatcher();
@@ -770,6 +784,8 @@ export default function TripApp() {
     setActiveTicketJourney(null);
     setOcrResult(null);
     setMapOpen(false);
+    setMapGeneral(false);
+    setMapPurpose("destination");
     setMapOrigin(null);
     setMapDestination(null);
     setOcrExactName(null);
@@ -991,7 +1007,7 @@ export default function TripApp() {
           <button className="secondary" type="button" disabled={ocrBusy} onClick={() => fileRef.current?.click()}>選相片</button>
           {ocrBusy && <button className="stop" type="button" onClick={() => ocrAbortRef.current?.abort()}>取消辨識</button>}
         </div>
-        <button className="map-launcher" data-map-open="on" type="button" disabled={ocrBusy} onClick={() => setMapOpen(true)}>在地圖揀站</button>
+        <button className="map-launcher" data-map-open="on" type="button" disabled={ocrBusy} onClick={() => openMap()}>在地圖揀站</button>
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(event) => void onPhoto(event.target.files?.[0])} />
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event.target.files?.[0])} />
         {ocrNote && <p className="note ocr-status" role="status" aria-live="polite">{ocrNote}</p>}
@@ -1005,7 +1021,21 @@ export default function TripApp() {
         setOcrNote(null);
         setSelected(null);
         clearTransfer();
-      }} onStart={startTicketJourney} onDiscard={discardTicket} /></div>}
+      }} onChooseOrigin={() => openMap(mapDestination ? "origin" : "destination")} onChooseDestination={() => openMap()} onStart={startTicketJourney} onDiscard={discardTicket} /></div>}
+      {mapDestination && !journeyTicket && !mapGeneral && <div ref={journeyPanelRef}>
+        <section className="panel ticket-journey" data-map-next="origin">
+          <p className="photo-label">下一步：補上車站</p>
+          <h2 className="journey-route">落車站：{mapDestination.name}</h2>
+          <p className="note tight">還欠你在哪一站上車，揀好後即可核對停站及開始提醒。</p>
+          <div className="actions">
+            <button className="action primary" data-map-choose-origin="on" type="button" disabled={ocrBusy} onClick={() => openMap("origin")}>在地圖揀上車站</button>
+            <button className="secondary" type="button" disabled={ocrBusy} onClick={() => cameraRef.current?.click()}>拍車票帶入起站</button>
+            <button className="secondary" type="button" disabled={ocrBusy} onClick={() => fileRef.current?.click()}>選車票相片</button>
+          </div>
+          <button className="secondary" type="button" onClick={() => openMap()}>更改落車站</button>
+          <details className="app-details"><summary>其他設定方式</summary><button className="secondary" type="button" onClick={discardTicket}>保留落車站，改用一般／轉乘設定</button></details>
+        </section>
+      </div>}
       {activeTicketJourney && <div className="panel"><button className="secondary" type="button" onClick={() => startManual(activeTicketJourney)}>繼續已設定行程：手動報站</button></div>}
       <div className="panel">
         <label className="field">
@@ -1026,7 +1056,7 @@ export default function TripApp() {
             }}
           />
         </label>
-        {mapDestination && !journeyTicket && <p className="note tight">地圖已選「{mapDestination.name}」。可拍車票帶入起站，或在地圖再選起站。</p>}
+        {mapDestination && mapGeneral && <p className="note tight">已保留地圖落車站「{mapDestination.name}」，起站／車票行程已解除。請核對並選你乘坐的路線。</p>}
       </div>
       {selected && (
         <section className="confirm" ref={confirmRef}>
@@ -1073,7 +1103,7 @@ export default function TripApp() {
           </label>
         </div>
       )}
-      {!(journeyTicket && mapDestination) && <div className="results">
+      {(!mapDestination || mapGeneral) && <div className="results">
         {results.map((station) => (
           <button
             key={station.id}
@@ -1423,6 +1453,16 @@ export default function TripApp() {
         </section>
       )}
       <div className="dock">
+        {mode === "idle" && (journeyTicket || (mapDestination && !mapGeneral)) ? <>
+          <button className="action primary" data-journey-continue="on" type="button" disabled={ocrBusy} onClick={() => {
+            if (!journeyTicket) openMap("origin");
+            else {
+              const panel = journeyPanelRef.current;
+              const next = panel?.querySelector<HTMLElement>("[data-journey-required]") ?? panel?.querySelector<HTMLElement>("[data-ticket-start]:not(:disabled)") ?? panel;
+              next?.scrollIntoView({ block: "center" });
+            }
+          }}>{journeyTicket ? "繼續設定／開始提醒" : "下一步：揀上車站"}</button>
+        </> : <>
         <button
           className={gpsState === "watching" ? "action primary live" : "action primary"}
           type="button"
@@ -1434,10 +1474,11 @@ export default function TripApp() {
         >
           {mode === "manual" ? "這趟不用定位" : gpsState === "watching" ? "定位中" : "用畫面定位"}
         </button>
+        </>}
         <div className="dock-row">
-          <button className="secondary" type="button" disabled={mode !== "idle" || !canRun} onClick={() => startPlayback()}>
+          {!(mode === "idle" && (journeyTicket || (mapDestination && !mapGeneral))) && <button className="secondary" type="button" disabled={mode !== "idle" || !canRun} onClick={() => startPlayback()}>
             播放示範
-          </button>
+          </button>}
           <button
             className="stop"
             type="button"
@@ -1539,7 +1580,7 @@ export default function TripApp() {
       </details>
       </>
       )}
-      {mapOpen && <StationMapPicker fixedOrigin={ocrResult?.departureStation ?? null} selection={{ origin: mapOrigin, destination: mapDestination }} destination={query} onSelect={applyMapSelection} onClose={() => setMapOpen(false)} />}
+      {mapOpen && <StationMapPicker fixedOrigin={ocrResult?.departureStation ?? null} purpose={mapPurpose} selection={{ origin: mapOrigin, destination: mapDestination }} destination={query} onSelect={applyMapSelection} onClose={() => setMapOpen(false)} />}
       {screenSaverOpen && mode === "gps" && (
         <button
           className="screen-saver"

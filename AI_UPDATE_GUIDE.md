@@ -148,3 +148,10 @@ JTR_EXPORT=1 npm run build
 有效開始才呼叫 GPS。畫面先顯示「正在等候定位，尚未確認列車位置」，ride 捲到視窗頂；首次無位置會由錯誤 callback 或 20 秒 watchdog 結束等待，不推進 matcher、不自動轉手動、不自動重試。沒有 geolocation API、定位拒絕、註冊 watch 同步 throw 均需清除計時器／watch、同步退出 GPS mode、保留已設定行程，並把醒目錯誤與明確「繼續已設定行程：手動報站」操作放在同一屏。選擇 GPS、停站核對及平行線警告仍需用戶親自確認；不可預勾或放寬兩站距離規則。optional AudioContext 建立／resume 失敗不可阻擋提醒。
 
 驗收需以觸控測未核對的開始按鈕，確認 GPS 呼叫數仍為 0、錯誤能看見並可直接修正；有效開始後確認等待字樣在首屏、ride 可見，停下仍清理 watch。並覆蓋拒絕、unsupported、watch 同步 throw、長期無首 fix timeout、手動接續、GPS 警告未確認及設定不足分支。自動化要 stub geolocation／通知／聲音，不觸發真實外部定位或通知；build 與單元測試不代替實際視口檢查。
+
+
+### 正式部署驗收（2026-12-03）
+
+GitHub `main` 的應用程式提交為 `4997b05d40edefcbe60b67136974abd490da28da`。部署前確認 `origin/main` 與該提交一致，正式 canonical 仍為舊版 `a051a936-3fa1-421d-a530-321da6e8d427`。Preview `547feb1a-124b-4115-8fd2-041d9bdcf1bf` 驗收後，以相同完整 manifest 發布 production `6970cb55-37c2-46ba-b524-63d70c31984b`（production/main/deploy success）；canonical 已指向新版本，網址為 <https://6970cb55.japan-train-reminder.pages.dev>，正式 alias 為 <https://japan-train-reminder.pages.dev/>。上一個 production `a051a936-3fa1-421d-a530-321da6e8d427` 保留作回滾目標。
+
+Production 完整 74/74 資產通過 HTTP、完整內容 hash（MD5／SHA-256）及適用 MIME 核對；沒有缺檔。正式 Chromium E2E 讀取原品川→静岡 KODAMA 663 車票，先在停站未核對時按開始並確認有可見回饋、GPS 呼叫數仍為 0；使用者明確確認後才建立 watch。模擬定位在三島只發一次提醒及三次蜂鳴呼叫，接續新富士、静岡，到站後清 watch；零 JS 例外、零 app POST。Production 地圖／手機流程共檢查九種直橫視口，確認地圖選站後下一步、確認及關閉操作仍在畫面內。拒絕定位、watch 同步 throw、首定位逾時與手動接續的瀏覽器 stub 分支在本輪驗收副本測過；production 特定 E2E 重點覆蓋未核對回饋、明確開始、提醒及停止。unsupported geolocation 未在實際瀏覽器 stub 流程單獨驗證。上述都是 Chromium 和模擬 API 驗收，不等於實際手機 OS 定位或實乘保證。

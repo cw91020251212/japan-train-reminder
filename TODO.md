@@ -82,4 +82,6 @@ PP-OCRv5 本機 OCR 已讀取五張提供原圖，模型／相片隱私、進度
 - [x] 187 項 Vitest、TypeScript、`git diff --check` 及 `JTR_EXPORT=1 npm run build` 通過。393×852 觸控測試確認未核對時顯示錯誤與「完成這一步」，GPS calls=0；有效開始的等待狀態在首屏且 ride top=0.39px。等候定位不回調分支約 20 秒後逾時，拒絕及同步 throw 均顯示可見錯誤／手動接續，無 JS errors。
 - [x] 地圖目的站先選→補起站→未核對停站／ready 開始／短路段修正／實際開始及 stop clear watch，九種視口 (320×568 至 852×393、667×320) 通過；起站 OCR、行程身份保留，原 KODAMA 663→模擬 GPS 三島只提醒一次及三次蜂鳴→静岡結束並清 watch；頁面零 JS errors、零 POST。
 
-本機靜態輸出與 Chromium 測試 stub 驗收，不是真實手機 OS 定位或實乘。正式版目前仍是 `a051a936-3fa1-421d-a530-321da6e8d427`；尚待完整資產 manifest、preview 及 production 驗收後更新。原本 dirty worktree 保持不變。
+本機靜態輸出與 Chromium 測試 stub 驗收，不是真實手機 OS 定位或實乘。Preview `547feb1a-124b-4115-8fd2-041d9bdcf1bf` 及 production `6970cb55-37c2-46ba-b524-63d70c31984b` 均 deploy success，canonical 已指向新版；正式 alias `https://japan-train-reminder.pages.dev/` 更新完成。部署前核對舊版 `a051a936-3fa1-421d-a530-321da6e8d427`，仍可作回滾目標。兩邊相同的完整 manifest 各 74/74 HTTP、MD5／SHA-256、MIME 通過。
+
+正式站以原品川→静岡 KODAMA 663 車票驗收：未核對按開始會有可見原因，GPS calls=0；明確確認後才啟動，模擬 GPS 三島提醒一次／三次蜂鳴，静岡結束並停止 watch；零 JS errors、零 app POST。正式手機地圖流程九種直／橫視口、選站／下一步／關閉通過。拒絕、同步 throw、無首 fix timeout 及手動接續分支在驗收副本測試；unsupported geolocation 未單獨於真實瀏覽器 stub 驗證。以上非實際手機 OS 定位或實乘。原 dirty worktree 保持不變；應用提交 `4997b05d40edefcbe60b67136974abd490da28da` 已在 GitHub main。

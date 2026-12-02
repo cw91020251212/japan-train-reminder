@@ -36,6 +36,8 @@ import type { TicketJourney } from "../lib/journey";
 import LineMap from "./LineMap";
 import RouteFlow from "./RouteFlow";
 import TicketJourneyPanel, { type TicketStartKind } from "./TicketJourneyPanel";
+import StationMapPicker from "./StationMapPicker";
+import { validateMapSelection, type MapSelection, type MapStationPoint } from "../lib/map-selection";
 
 const LEAD = 2;
 
@@ -114,6 +116,12 @@ export default function TripApp() {
   const [ocrExactName, setOcrExactName] = useState<string | null>(null);
   const [ocrResult, setOcrResult] = useState<ReturnType<typeof applyOcrText> | null>(null);
   const [activeTicketJourney, setActiveTicketJourney] = useState<TicketJourney | null>(null);
+  const [mapOpen, setMapOpen] = useState(false);
+  const [mapOrigin, setMapOrigin] = useState<MapStationPoint | null>(null);
+  const [mapDestination, setMapDestination] = useState<MapStationPoint | null>(null);
+  const journeyTicket = useMemo(() => ocrResult
+    ? mapOrigin && !ocrResult.departureStation ? { ...ocrResult, departureStation: mapOrigin.name } : ocrResult
+    : mapOrigin ? { ...applyOcrText(""), departureStation: mapOrigin.name } : null, [ocrResult, mapOrigin]);
   const journeyPanelRef = useRef<HTMLDivElement>(null);
   const [notifyPerm, setNotifyPerm] = useState<NotificationPermission | "unsupported">("default");
   const [screenSaverOpen, setScreenSaverOpen] = useState(false);
@@ -135,11 +143,12 @@ export default function TripApp() {
   const ocrLines = ocrExactName ? ticketServiceLines(ocrResult?.trainName ?? null) : null;
   const results = useMemo(
     () => {
+      if (mapDestination) return CATALOG.filter((station) => mapDestination.ids.includes(station.id));
       const rows = ocrExactName ? searchStationsExact(ocrExactName) : searchStations(query);
       const lines = ocrExactName ? ticketServiceLines(ocrResult?.trainName ?? null) : null;
       return lines ? rows.filter((station) => lines.includes(station.line)) : rows;
     },
-    [ocrExactName, query, ocrResult?.trainName],
+    [ocrExactName, query, ocrResult?.trainName, mapDestination],
   );
   const plan = selected && transferOn
     ? planTransfer({
@@ -159,7 +168,7 @@ export default function TripApp() {
   const destinationIndex = activeTicketJourney?.destinationIndex ?? target?.lineIndex ?? null;
   const starting = activeTicketJourney?.startMode ?? (target ? startMode(target) : "blocked");
   const hasUnverifiedTransfer = Boolean(transferOn && plan && "target" in plan && plan.kind !== "direct");
-  const canRun = (starting === "auto" || (starting === "warn" && ack)) && (!hasUnverifiedTransfer || transferAck) && !ocrResult;
+  const canRun = (starting === "auto" || (starting === "warn" && ack)) && (!hasUnverifiedTransfer || transferAck) && !journeyTicket;
   const manualRows = useMemo(
     () => activeTicketJourney?.rows ?? (target && isManualReason(target.reason) ? manualStations(CATALOG, target) : []),
     [activeTicketJourney, target],
@@ -177,7 +186,8 @@ export default function TripApp() {
     () => (riding?.pathId ? stationsOnPath(riding.pathId) : []),
     [riding],
   );
-  const nextRows = useMemo(() => (selected ? sameNameRows(selected.name) : []), [selected]);
+  const nextRows = useMemo(() => (selected ? sameNameRows(selected.name).filter((row) =>
+    !mapDestination || mapDestination.ids.includes(row.id)) : []), [selected, mapDestination]);
   const secondRows = useMemo(
     () => (secondRiding?.pathId ? stationsOnPath(secondRiding.pathId) : []),
     [secondRiding],
@@ -215,6 +225,9 @@ export default function TripApp() {
     setOcrBusy(true);
     setOcrProgress(0);
     setOcrResult(null);
+    setMapOrigin(null);
+    setMapDestination(null);
+    setMapOpen(false);
     setActiveTicketJourney(null);
     setQuery("");
     setOcrExactName(null);
@@ -286,6 +299,46 @@ export default function TripApp() {
   useEffect(() => {
     if (ocrResult) journeyPanelRef.current?.scrollIntoView({ block: "start" });
   }, [ocrResult]);
+
+  function applyMapSelection(selection: MapSelection) {
+    stopMoving();
+    setMode("idle");
+    if (!ocrResult?.departureStation || selection.origin?.name === ocrResult.departureStation) setMapOrigin(selection.origin);
+    setMapDestination(selection.destination);
+    setQuery(selection.destination.name);
+    setOcrExactName(null);
+    setOcrNote(null);
+    setActiveTicketJourney(null);
+    setSelected(null);
+    clearTransfer();
+    resetMatcher();
+    setBanner(null);
+    setMapOpen(false);
+  }
+
+  // Standalone map / preserved advanced line-browser compatibility; the main entrance stays on-page.
+  useEffect(() => {
+    const params = new URLSearchParams(window.location.search);
+    if (params.get("railmap_apply") !== "1") return;
+    try {
+      const raw = sessionStorage.getItem("jtr.mapSelection");
+      sessionStorage.removeItem("jtr.mapSelection");
+      let selection = raw ? validateMapSelection(JSON.parse(raw)) : null;
+      const legacy = sessionStorage.getItem("railmap.destinationCandidate");
+      sessionStorage.removeItem("railmap.destinationCandidate");
+      if (!selection && legacy) {
+        const candidate = JSON.parse(legacy);
+        const matches = CATALOG.filter((row) => row.name === candidate?.name && row.company === candidate?.company && row.line === candidate?.line);
+        const row = matches.length === 1 ? matches[0] : null;
+        const point = row?.pathId && row.lineIndex !== null ? lineFor(row.pathId)?.stations[row.lineIndex] : null;
+        if (row && point) selection = validateMapSelection({ origin: null, destination: { id: row.id, name: row.name, lat: point.lat, lng: point.lng, ids: [row.id] } });
+      }
+      if (selection) applyMapSelection(selection);
+    } catch { /* Unavailable storage does not prevent the same-page picker. */ }
+    window.history.replaceState({}, "", window.location.pathname);
+    // This runs once when the standalone map returns, before any OCR journey is entered.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function unlockAudio() {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
@@ -686,6 +739,7 @@ export default function TripApp() {
     setOcrResult(null);
     setOcrNote(null);
     setOcrExactName(null);
+    setMapOrigin(null);
     setSelected(null);
     clearTransfer();
     resetMatcher();
@@ -715,6 +769,9 @@ export default function TripApp() {
     setRideQuery("");
     setActiveTicketJourney(null);
     setOcrResult(null);
+    setMapOpen(false);
+    setMapOrigin(null);
+    setMapDestination(null);
     setOcrExactName(null);
     setOcrNote(null);
     setOcrBusy(false);
@@ -815,7 +872,7 @@ export default function TripApp() {
   const published = publishedTimetable(target?.pathId ?? null);
   const usingTimetable = !!published && !!line && line.gapSeconds.join(",") === published.gaps.join(",");
   const hasTripData = Boolean(
-    query.trim() || selected || activeTicketJourney || ocrResult || ocrBusy || ocrNote ||
+    query.trim() || selected || activeTicketJourney || ocrResult || mapOrigin || mapDestination || ocrBusy || ocrNote ||
     transferOn || riding || transferStop || nextLeg || secondRiding || secondStop ||
     mode !== "idle" || banner || hiddenNote,
   );
@@ -934,13 +991,15 @@ export default function TripApp() {
           <button className="secondary" type="button" disabled={ocrBusy} onClick={() => fileRef.current?.click()}>選相片</button>
           {ocrBusy && <button className="stop" type="button" onClick={() => ocrAbortRef.current?.abort()}>取消辨識</button>}
         </div>
+        <button className="map-launcher" data-map-open="on" type="button" disabled={ocrBusy} onClick={() => setMapOpen(true)}>在地圖揀站</button>
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(event) => void onPhoto(event.target.files?.[0])} />
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event.target.files?.[0])} />
         {ocrNote && <p className="note ocr-status" role="status" aria-live="polite">{ocrNote}</p>}
         {ocrBusy && <div className="ocr-progress"><progress aria-label="車票辨識進度" max={100} value={ocrProgress} /><span>{ocrProgress}%</span></div>}
       </header>
-      {ocrResult && <div ref={journeyPanelRef}><TicketJourneyPanel ticket={ocrResult} destination={query} onDestinationChange={(value) => {
+      {journeyTicket && <div ref={journeyPanelRef}><TicketJourneyPanel ticket={journeyTicket} destination={query} source={ocrResult ? "ticket" : "map"} originIds={mapOrigin?.ids} destinationIds={mapDestination?.ids} onDestinationChange={(value) => {
         setQuery(value);
+        setMapDestination(null);
         setOcrExactName(null);
         setActiveTicketJourney(null);
         setOcrNote(null);
@@ -950,7 +1009,7 @@ export default function TripApp() {
       {activeTicketJourney && <div className="panel"><button className="secondary" type="button" onClick={() => startManual(activeTicketJourney)}>繼續已設定行程：手動報站</button></div>}
       <div className="panel">
         <label className="field">
-          {ocrResult?.departureStation ? `落車站（上車站已保留：${ocrResult.departureStation}）` : "目的站"}
+          {journeyTicket?.departureStation ? `落車站（上車站已保留：${journeyTicket.departureStation}）` : "目的站"}
           <input
             data-destination-input="on"
             value={query}
@@ -958,6 +1017,7 @@ export default function TripApp() {
             placeholder="例如 青梅 或 新宿"
             onChange={(event) => {
               setQuery(event.target.value);
+              setMapDestination(null);
               setOcrExactName(null);
               setActiveTicketJourney(null);
               setOcrNote(null);
@@ -966,6 +1026,7 @@ export default function TripApp() {
             }}
           />
         </label>
+        {mapDestination && !journeyTicket && <p className="note tight">地圖已選「{mapDestination.name}」。可拍車票帶入起站，或在地圖再選起站。</p>}
       </div>
       {selected && (
         <section className="confirm" ref={confirmRef}>
@@ -1012,17 +1073,18 @@ export default function TripApp() {
           </label>
         </div>
       )}
-      <div className="results">
+      {!(journeyTicket && mapDestination) && <div className="results">
         {results.map((station) => (
           <button
             key={station.id}
+            data-station-id={station.id}
             className={selected?.id === station.id ? "result active" : "result"}
             onClick={() => {
               stopMoving();
               setMode("idle");
               setActiveTicketJourney(null);
               setSelected(station);
-              if (ocrResult) setQuery(station.name);
+              if (journeyTicket) setQuery(station.name);
               clearTransfer();
               resetMatcher();
               setBanner(null);
@@ -1036,7 +1098,7 @@ export default function TripApp() {
             </small>
           </button>
         ))}
-      </div>
+      </div>}
       {query.trim() !== "" && results.length === 0 && (
         <p className="note">
           {ocrExactName ? `目錄沒有與票面「${ocrExactName}」完全相同${ocrLines ? "且符合票面列車路線" : ""}的站；不以模糊結果代替。` : "沒有這個站名。"}
@@ -1206,7 +1268,7 @@ export default function TripApp() {
                     onClick={() => {
                       stopMoving();
                       setMode("idle");
-                      setNextLeg(station);
+                      if (!mapDestination || mapDestination.ids.includes(station.id)) setNextLeg(station);
                       setAck(false);
                       setTransferAck(false);
                       resetMatcher();
@@ -1330,7 +1392,7 @@ export default function TripApp() {
                     onClick={() => {
                       stopMoving();
                       setMode("idle");
-                      setNextLeg(station);
+                      if (!mapDestination || mapDestination.ids.includes(station.id)) setNextLeg(station);
                       setAck(false);
                       setTransferAck(false);
                       resetMatcher();
@@ -1477,6 +1539,7 @@ export default function TripApp() {
       </details>
       </>
       )}
+      {mapOpen && <StationMapPicker fixedOrigin={ocrResult?.departureStation ?? null} selection={{ origin: mapOrigin, destination: mapDestination }} destination={query} onSelect={applyMapSelection} onClose={() => setMapOpen(false)} />}
       {screenSaverOpen && mode === "gps" && (
         <button
           className="screen-saver"

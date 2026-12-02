@@ -7,9 +7,12 @@ import type { OcrMatch } from "../lib/ocr-match";
 
 export type TicketStartKind = "gps" | "manual" | "demo";
 
-export default function TicketJourneyPanel({ ticket, destination, onDestinationChange, onStart, onDiscard }: {
+export default function TicketJourneyPanel({ ticket, destination, originIds, destinationIds, source = "ticket", onDestinationChange, onStart, onDiscard }: {
   ticket: OcrMatch;
   destination: string;
+  originIds?: readonly string[];
+  destinationIds?: readonly string[];
+  source?: "ticket" | "map";
   onDestinationChange: (destination: string) => void;
   onStart: (journey: TicketJourney, kind: TicketStartKind) => void;
   onDiscard: () => void;
@@ -29,11 +32,12 @@ export default function TicketJourneyPanel({ ticket, destination, onDestinationC
     setCustomStops([]);
     setCustomConfirmed(false);
     setWarningAccepted(false);
-  }, [destination]);
+  }, [destination, destinationIds, originIds]);
   const proposal = useMemo(() => proposeTicketJourneys(
     { ...ticket, departureStation: ticket.departureStation ?? (origin.trim() || null), trainName: destinationChanged ? null : ticket.trainName },
     destination,
-  ), [ticket, destination, origin, destinationChanged]);
+    { originIds, destinationIds },
+  ), [ticket, destination, origin, destinationChanged, originIds, destinationIds]);
   const option = proposal.options.find((item) => item.key === choice) ?? (proposal.options.length === 1 ? proposal.options[0] : null);
   useEffect(() => {
     setAllStops(false);
@@ -56,9 +60,10 @@ export default function TicketJourneyPanel({ ticket, destination, onDestinationC
 
   return (
     <section className="panel ticket-journey" data-ticket-journey="on">
-      <p className="photo-label">車票行程</p>
+      <p className="photo-label">{source === "map" ? "地圖行程" : "車票行程"}</p>
       {ticket.departureStation && <p className="note tight">上車站：{ticket.departureStation}{ticket.ticketKind === "fare-zone" ? "。只需補缺少的落車站。" : ""}</p>}
       {!ticket.departureStation && <label className="field">上車站<input value={origin} placeholder="補上未讀到的上車站" onChange={(event) => setOrigin(event.target.value)} /></label>}
+      {!option && ticket.trainName && <p className="note tight">{ticket.trainName}{destinationChanged ? "（目的站已改，不能當作新行程列車）" : ""}</p>}
       {reasonText && <p className="note tight" data-journey-reason={proposal.reason}>{reasonText}</p>}
       {proposal.options.length > 1 && (
         <div className="actions">
@@ -68,7 +73,7 @@ export default function TicketJourneyPanel({ ticket, destination, onDestinationC
           </button>)}
         </div>
       )}
-      {ticket.departureStation && <>
+      {ticket.departureStation && !destinationIds && <>
         <label className="field destination-search">搜尋下車站<input data-destination-search="on" type="search" value={destinationSearch} onChange={(event) => setDestinationSearch(event.target.value)} placeholder="輸入站名" /></label>
         {(() => {
           const choices = getDestinationChoices(ticket.departureStation, destinationSearch, showOther, destination);
@@ -114,7 +119,7 @@ export default function TicketJourneyPanel({ ticket, destination, onDestinationC
           <p className="note tight">在「{journey.option.origin.name}」上車後開始定位；途中加入請改用手動報站。</p>
         </> : <p className="note tight">{option.officialStops || allStops || customConfirmed ? "這個設定不足兩個停站，不能做到提前兩站提醒；請核對落車站。" : "先核對停站，才能決定在哪一站提醒。"}</p>}
       </>}
-      <button className="secondary" type="button" onClick={onDiscard}>不用這張票，改用一般／轉乘設定</button>
+      <button className="secondary" type="button" onClick={onDiscard}>{source === "map" ? "清除起站，改用一般／轉乘設定" : "不用這張票，改用一般／轉乘設定"}</button>
     </section>
   );
 }

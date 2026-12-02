@@ -101,3 +101,13 @@ JTR_EXPORT=1 npm run build
 [2]: https://developers.cloudflare.com/api/resources/pages/subresources/projects/subresources/deployments/methods/create/ "Cloudflare API Create a Pages deployment"
 [3]: https://developers.cloudflare.com/pages/configuration/api/ "Cloudflare Pages REST API"
 [4]: https://developers.cloudflare.com/pages/configuration/git-integration/ "Cloudflare Pages Git integration"
+
+## 2026-12-02 地圖直接揀站的維護方式
+
+使用者已更正舊「用路線圖揀站」的理念：他不認識鐵路公司／路線，要求在有車站的地圖上直接點站。主頁現由 React `StationMapPicker` 同頁 dialog 載入 `/route-map/index.html`，用本機 Leaflet 1.9.4 顯示地理底圖、N02 原始鐵路折線及車站；城市／站名只供移動地圖，不先選公司。舊單線頁與相片辨識依賴保留在 `/route-map/line-browser.html` 的進階入口，layout 不再載入 DOM 注入／唯一公司路線鎖的 `railmap-launcher.js`。
+
+地圖以 catalog 的 pathId + lineIndex 接回 routes.stations 座標，同名只在成員互相 300m 內合併，遠處同名分開。不能因 rideable=false 把站從地圖全隱藏；是否可 GPS／手動開始仍交原行程規則核對。未能由原資料連接座標的 rows 不在圖上虛構位置。地圖 payload 必須經 same-origin、exact iframe source 與 catalog ID／name／coordinate 驗證，選擇後只更新目的站及身份，保留 ocrResult，沒有自行啟動 GPS。地圖選起站的行程明確標示為「地圖行程」，不是 OCR。
+
+若票面起站有相隔很遠的同名地點，不可聲稱已定位到票面起站附近；先要求在地圖確認同名起站地點，再保留該 ID 限制。改目的站或地理身份時要清除舊停站確認。地圖目的站身份亦需保留到「清起站／轉乘設定」及 nextRows／nextLeg，不可只留下 name 再以全國同名候選取代目的地。
+
+底圖遵守 OSM 可見 attribution、正常瀏覽器 Referer／快取及不預抓規則；自動 pan／zoom 測試需攔截底圖請求。底圖失敗仍可見本機站點及鐵路線，但不是離線地圖。新增 map-picker、map-data、Leaflet CSS／JS／images／LICENSE、進階頁及原 OCR 全部資產均需進入機器生成 manifest，不能以固定檔案數或只查首頁判定完整。發布結果請以後續本輪實測紀錄為準。

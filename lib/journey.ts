@@ -97,7 +97,8 @@ function selectGeometry(source: LineGeom, indices: number[]): LineGeom | null {
   return { stations: indices.map((index) => ({ ...source.stations[index] })), chainageM, radiusM, gapSeconds, vertices: oriented };
 }
 
-export function proposeTicketJourneys(ticket: OcrMatch, destinationOverride?: string): JourneyProposal {
+export function proposeTicketJourneys(ticket: OcrMatch, destinationOverride?: string,
+  identity?: { originIds?: readonly string[]; destinationIds?: readonly string[] }): JourneyProposal {
   const originName = ticket.departureStation;
   const destinationName = destinationOverride === undefined ? ticket.arrivalStation : destinationOverride.trim() || null;
   const proposal: JourneyProposal = { originName, destinationName, options: [], reason: null };
@@ -109,8 +110,10 @@ export function proposeTicketJourneys(ticket: OcrMatch, destinationOverride?: st
   const family = serviceFamily(serviceName);
   let serviceDoesNotStop = false;
   for (const origin of searchStationsExact(originName)) {
+    if (identity?.originIds && !identity.originIds.includes(origin.id)) continue;
     if (!origin.pathId || origin.lineIndex === null || (family && !SHINKANSEN_LINES.has(origin.line))) continue;
     for (const destination of searchStationsExact(destinationName)) {
+      if (identity?.destinationIds && !identity.destinationIds.includes(destination.id)) continue;
       if (destination.pathId !== origin.pathId || destination.company !== origin.company || destination.line !== origin.line ||
           destination.lineIndex === null || destination.lineIndex === origin.lineIndex) continue;
       const source = lineFor(origin.pathId);

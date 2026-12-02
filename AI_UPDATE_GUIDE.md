@@ -42,6 +42,9 @@ Cloudflare 官方說明 Direct Upload 用於上傳已建置的網站資產；它
 4. **先部署 preview。**在有 Cloudflare 專案部署權限時，使用 Direct Upload 發布 preview branch，檢查頁面載入、瀏覽器 console、實際主要使用流程、手機窄屏及重要靜態資產。Preview 可用來驗證候選版本，不代表正式版已更新。
 5. **再更新 production。**部署前重新確認 Cloudflare 上最新正式 deployment，避免覆蓋其他人剛發布的版本。把正式更新指向此專案的正式設定（目前記錄為 `main`），確認 API 回覆成功和正式網址指向新 deployment。不要為了方便把工作樹內容謊稱為已 commit；Direct Upload 可以是外部部署，不等於 GitHub push 或 Manus checkpoint。
 6. **逐檔核對正式資產。**對照本機最終 `out/` 與 production URL 的檔案清單；檢查 HTTP 狀態、下載完整性及內容 hash，並確認 JavaScript、MJS、WASM 等適用 MIME type。只看首頁 HTTP 200 或 Cloudflare 顯示 deploy success，不能取代資產核對與功能檢查。保留上一個可用 deployment 的識別資料，方便必要時回滾。
+7. **不要把畫面仍有按鈕當成底層功能完整。**2026-12-02 的 OCR 事故中，受損 production manifest 只有 26 檔，首頁與 OCR 按鈕仍在，但 PP-OCRv5 偵測／辨識 ONNX、字典及 ONNX Runtime MJS／WASM 不在正式資產清單；本機 `public/` 有檔案，不代表 Direct Upload 已把它們發布。從另一版本取檔案時，應合併需要保留的新功能（例如 route-map）與 OCR 執行依賴，不能把較小的部署 manifest 當成整個網站的完整輸出。
+8. **建置後做依賴清單比對。**逐一讀取 OCR worker、recognizer 與頁面所引用的模型、字典、MJS、WASM 路徑；確認每個路徑都存在於最終 `out/`，並且在上傳 manifest 中恰有對應檔案。部署 preview 和 production 後，對這些 URL 核對 HTTP 200、完整大小、hash 和 MIME；漏一項都不可視為 OCR 已修好。
+9. **對正式站跑真正的使用流程。**以已知測試車票在 production 操作「選相片 → OCR → 起訖站／列車資料 → 停站列表 → 提醒點」；確認結果可形成可核對的行程，而不只是顯示 OCR 字串。記錄測試票辨識結果，避免只靠首頁、編譯成功或 preview 測試推定正式版正常；驗收時不要啟動真實 GPS 提醒。
 
 本機常用檢查命令如下：
 
@@ -54,7 +57,7 @@ JTR_EXPORT=1 npm run build
 
 ## 已有的部署與驗收證據
 
-截至 2026-12-02，正式網站最新記錄的部署 ID 為 `f3a4112e-b357-41f0-95f3-b206d7124665`，preview ID 為 `ff9fd282-da9a-4d98-bcbf-b0017c9d5222`。Cloudflare 回報正式部署為 `production/main/deploy success`。這些是發布紀錄中的實測資料，不保證讀者帳戶現在仍有相同登入狀態，也不代替發布前重新查詢最新部署。
+截至 2026-12-02 本次 OCR 修復後，最新正式部署 ID 為 `a3f21a4a-1c0a-49a0-8261-c1ef6a83e9de`，preview ID 為 `c12923e9-e9bc-40f7-a97e-0e49f231e2e2`；Cloudflare 回報正式部署為 `production/main/deploy success`。先前受損部署為 `6b4b22dd-2ca9-49cc-ae82-1b24369b02ab`，上一個 OCR 正常正式部署為 `f3a4112e-b357-41f0-95f3-b206d7124665`。這些是發布紀錄中的實測資料，不保證讀者帳戶現在仍有相同登入狀態，也不代替發布前重新查詢最新部署。
 
 最近一輪完成 150 項 Vitest 測試、TypeScript、靜態匯出 build 及 `git diff --check`。Preview 和正式站以 Chromium 行動視口 320、360、375、393、414、430、768px 檢查，沒有水平溢出；亦驗證了重置操作。這代表當時的瀏覽器驗收，不代表所有手機、地下區間 GPS 或背景執行都保證正常。實際乘車及所有手機型號尚未全面測試，修改相關功能時要保留此限制。
 
@@ -65,12 +68,20 @@ JTR_EXPORT=1 npm run build
 ## 不能假設或略過的事
 
 - 上傳程式檔、提供公開網址或能讀取 GitHub，都不等於取得 Cloudflare 部署權限。
-- 本機新增的 `AI_UPDATE_GUIDE.md` 不會自動出現在另一個 AI 帳戶。要讓對方讀取，需把它加入可供對方存取的 GitHub repository，或直接把檔案交給對方；本次不會自動 commit 或 push。
+- 本機新增或修改的文件不會自動出現在另一個 AI 帳戶。要讓對方讀取，需明確提交並推送到對方可存取的 GitHub repository，或直接交付檔案；push 前只 stage 使用者指定的檔案，不可順手把 dirty worktree 其他修改一併提交。
 - 不要假設 Cloudflare 仍指向本機這份程式碼、GitHub push 會觸發 Direct Upload，或本機最新 build 就是 production 最新內容。每次都要查實。
 - 不要把「部署成功」等同於使用者流程正確。測試要覆蓋真正的行程與提醒功能，不能只測首頁、OCR 字串或 build。
 - 不要假設路線資料代表列車停站、同名站代表可轉乘、票面日期代表當日班表，亦不要把前景 GPS 的結果說成鎖屏或地下隧道也有保證。以 README 的限制為準。
 - 不要覆寫或丟棄既有 dirty worktree。除非使用者另有指示，不要因為文件任務而部署、commit、push 或改動其他應用程式檔案。
 - 不要把臨時下載逾時、單一請求的 403 或一個失敗測試直接概括成整個專案無法部署。保留錯誤證據，找出具體失敗資產／權限／測試，再用有限次數的合理重試驗證；不得繞過授權或安全檢查。
+
+## 事故復盤：2026-12-02 OCR 資產遺漏
+
+這次失誤不是 OCR 程式被刪掉，而是 Cloudflare Pages Direct Upload 使用了只有 26 檔的 manifest。首頁與 OCR 按鈕仍然存在，PP-OCRv5 偵測／辨識模型、字典及 ONNX Runtime MJS／WASM 卻沒有被上傳；本機 `public/` 裡有資產，不能代表正式網站也有。結果是介面看似完整，實際 OCR 無法載入執行所需檔案。另一版本加入 route-map 時，採用它的 manifest 卻沒有把仍需要的 OCR 資產一起帶上，這正是本次要記住的部署疏漏。
+
+修復時沒有退回舊版：把 route-map 版本的頁面與資料，和上一個 OCR 正常版本的完整執行資產合併為 64 檔 manifest，再部署 preview 及 production；正式站 11 項關鍵 URL 全部通過 HTTP／大小／MIME／MD5 核對，並用原始測試車票完成正式 OCR 到停站與提醒點的 E2E 驗收。部署識別及逐項證據見專案外的 `japan-train-reminder-release.md`。
+
+下次遇到 Direct Upload、回退或跨版本合併，必須先盤點**目前正式版的所有功能依賴**，再比對最終 `out/`、manifest 與版本差異；不得只挑最新或檔案較少的 manifest 直接發布。至少逐項確認 OCR 模型、字典、runtime wrapper、WASM，以及 route-map 頁面／程式／資料都在最終輸出及 manifest 中；preview 與 production 都要檢查資產，production 還要用已知車票走完整流程。首頁 200、按鈕可見、build 成功或 Cloudflare 顯示 deploy success，任何一項都不能單獨當作功能驗收。若有一項關鍵資產或 E2E 未通過，停止宣布完成，修正 manifest 後重驗；保留最近可回滾的正式 deployment。
 
 ## 官方參考資料
 

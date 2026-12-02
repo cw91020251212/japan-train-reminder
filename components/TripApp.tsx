@@ -27,7 +27,7 @@ import {
 } from "../lib/cover";
 import { canManualDestination, isManualReason, MANUAL_NOTE, manualNext, manualStations, tapManual } from "../lib/manual";
 import { ESTIMATE_NOTE, publishedTimetable, TIMETABLE_NOTE } from "../lib/timetable";
-import { gpsButtonState, shouldFeedMatcher } from "../lib/gps";
+import { firstFixTimedOut, gpsButtonState, shouldFeedMatcher } from "../lib/gps";
 import { REASON_LABEL } from "../lib/grade";
 import { answerAsk, initialState, nextPassedIndex, step, type AskAnswer, type MatcherState, type StepEvent } from "../lib/matcher";
 import { shouldRaiseNotification } from "../lib/notify";
@@ -125,6 +125,8 @@ export default function TripApp() {
     ? mapOrigin && !ocrResult.departureStation ? { ...ocrResult, departureStation: mapOrigin.name } : ocrResult
     : mapOrigin ? { ...applyOcrText(""), departureStation: mapOrigin.name } : null, [ocrResult, mapOrigin]);
   const journeyPanelRef = useRef<HTMLDivElement>(null);
+  const gpsFailureRef = useRef<HTMLDivElement>(null);
+  const rideRef = useRef<HTMLElement>(null);
   const [notifyPerm, setNotifyPerm] = useState<NotificationPermission | "unsupported">("default");
   const [screenSaverOpen, setScreenSaverOpen] = useState(false);
   const confirmRef = useRef<HTMLElement>(null);
@@ -307,6 +309,18 @@ export default function TripApp() {
     return () => window.cancelAnimationFrame(frame);
   }, [ocrResult, mapDestination, mapOrigin]);
 
+  useEffect(() => {
+    if (mode !== "idle" && mode === "gps") {
+      window.requestAnimationFrame(() => rideRef.current?.scrollIntoView({ block: "start" }));
+    }
+  }, [mode]);
+
+  useEffect(() => {
+    if (mode === "idle" && bannerWarn && banner && activeTicketJourney) {
+      window.requestAnimationFrame(() => gpsFailureRef.current?.scrollIntoView({ block: "center" }));
+    }
+  }, [mode, bannerWarn, banner, activeTicketJourney]);
+
   function openMap(purpose: "origin" | "destination" = "destination") {
     setMapPurpose(purpose);
     setMapOpen(true);
@@ -356,8 +370,10 @@ export default function TripApp() {
   function unlockAudio() {
     const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
     if (!AudioCtx) return;
-    if (!audioRef.current) audioRef.current = new AudioCtx();
-    void audioRef.current.resume().catch(() => {});
+    try {
+      if (!audioRef.current) audioRef.current = new AudioCtx();
+      void audioRef.current.resume().catch(() => {});
+    } catch { /* Optional audio must never prevent the reminder from starting. */ }
   }
 
   async function askNotify() {
@@ -624,12 +640,6 @@ export default function TripApp() {
     const dest = prepared?.destinationIndex ?? destRef.current;
     const leg = prepared ? "destination" : legRef.current;
     if (!active || dest === null || dest < LEAD) return;
-    if (!navigator.geolocation) {
-      setBanner("這部瀏覽器沒有定位。");
-      setBannerWarn(true);
-      return;
-    }
-    unlockAudio();
     stopMoving();
     setHiddenNote(null);
     setGpsMeta(null);
@@ -638,6 +648,12 @@ export default function TripApp() {
       resetMatcher(Boolean(prepared ?? activeTicketJourney));
       setCover(null);
     }
+    if (!navigator.geolocation) {
+      setBanner("這部瀏覽器沒有定位。已保留這趟行程，可改用手動報站。");
+      setBannerWarn(true);
+      return;
+    }
+    unlockAudio();
     if (resume && matcherRef.current.lastGood) {
       const refreshed = {
         ...matcherRef.current,
@@ -650,46 +666,62 @@ export default function TripApp() {
     modeRef.current = "gps";
     setMode("gps");
     const session = sessionRef.current;
+    const startedAt = Date.now();
+    let receivedFix = false;
     timerRef.current = window.setInterval(() => {
       if (session !== sessionRef.current) return;
+      if (firstFixTimedOut(startedAt, Date.now(), receivedFix)) {
+        failWatch(session, resume, "等候定位逾時，未能確認列車位置。已保留這趟行程，可改用手動報站。", true);
+        return;
+      }
       if (!shouldFeedMatcher(document.visibilityState)) return;
       commit(step(matcherRef.current, { nowMs: Date.now() }, active, dest, LEAD), active, dest, leg);
     }, 1000);
-    watchRef.current = navigator.geolocation.watchPosition(
-      (pos) => {
-        if (session !== sessionRef.current) return;
-        setGpsMeta(`精度 ${Math.round(pos.coords.accuracy)} 公尺`);
-        if (resume) setCover(null);
-        ingest(
-          active,
-          dest,
-          leg,
-          {
-            lat: pos.coords.latitude,
-            lng: pos.coords.longitude,
-            accuracyM: pos.coords.accuracy,
-            atMs: pos.timestamp,
-          },
-          Date.now(),
-        );
-      },
-      () => {
-        if (session !== sessionRef.current) return;
-        setBanner("定位被拒絕或失敗。已設定的車票行程可改用手動報站；示範不是實乘定位。");
-        setBannerWarn(true);
-        stopMoving();
-        if (resume && coverKindRef.current === "gps") {
-          modeRef.current = "cover";
-          setMode("cover");
-          return;
-        }
-        setCover(null);
-        coverKindRef.current = null;
-        setMode("idle");
-        setGpsMeta(null);
-      },
-      { enableHighAccuracy: true, maximumAge: 5_000, timeout: 15_000 },
-    );
+    try {
+      watchRef.current = navigator.geolocation.watchPosition(
+        (pos) => {
+          if (session !== sessionRef.current) return;
+          receivedFix = true;
+          setGpsMeta(`精度 ${Math.round(pos.coords.accuracy)} 公尺`);
+          if (resume) setCover(null);
+          ingest(
+            active,
+            dest,
+            leg,
+            {
+              lat: pos.coords.latitude,
+              lng: pos.coords.longitude,
+              accuracyM: pos.coords.accuracy,
+              atMs: pos.timestamp,
+            },
+            Date.now(),
+          );
+        },
+        () => {
+          failWatch(session, resume, "定位被拒絕或失敗。已保留這趟行程，可改用手動報站。", true);
+        },
+        { enableHighAccuracy: true, maximumAge: 5_000, timeout: 15_000 },
+      );
+    } catch (error) {
+      failWatch(session, resume, `定位啟動失敗${error instanceof Error ? `：${error.message}` : "。"} 已保留這趟行程，可改用手動報站。`, true);
+    }
+  }
+
+  function failWatch(session: number, resume: boolean, message: string, clearGpsMeta: boolean) {
+    if (session !== sessionRef.current) return;
+    setBanner(message);
+    setBannerWarn(true);
+    stopMoving();
+    if (clearGpsMeta) setGpsMeta(null);
+    if (resume && coverKindRef.current === "gps") {
+      modeRef.current = "cover";
+      setMode("cover");
+      return;
+    }
+    setCover(null);
+    coverKindRef.current = null;
+    modeRef.current = "idle";
+    setMode("idle");
   }
 
   function startGps() {
@@ -896,12 +928,13 @@ export default function TripApp() {
   return (
     <main className="app">
       {mode !== "idle" && (
-        <section className="ride" data-ride="on" data-manual={mode === "manual" ? "on" : undefined}>
+        <section className="ride" data-ride="on" data-manual={mode === "manual" ? "on" : undefined} ref={rideRef}>
           <div className="ride-toolbar">
             <strong>{mode === "gps" ? "定位提醒中" : mode === "manual" ? "手動報站中" : mode === "playback" ? "示範播放" : "行程暫停"}</strong>
             <button className="ride-reset" type="button" onClick={resetTrip}>重置</button>
           </div>
           {mode === "playback" && <p className="manual-note">示範行程，不是列車實際位置</p>}
+          {mode === "gps" && !gpsMeta && <p className="manual-note" role="status" aria-live="polite" data-gps-waiting="on">正在等候定位，尚未確認列車位置。</p>}
           {activeTicketJourney && <p className="ride-journey" data-active-journey="on">{activeTicketJourney.option.origin.name} → {activeTicketJourney.option.destination.name}{activeTicketJourney.option.serviceName ? ` · ${activeTicketJourney.option.serviceName}` : ""}<br />在{activeTicketJourney.line.stations[activeTicketJourney.triggerIndex].name}提醒你準備落車</p>}
           {mode === "manual" && (
             <p className="manual-note" data-manual-gps="off">
@@ -1036,7 +1069,10 @@ export default function TripApp() {
           <details className="app-details"><summary>其他設定方式</summary><button className="secondary" type="button" onClick={discardTicket}>保留落車站，改用一般／轉乘設定</button></details>
         </section>
       </div>}
-      {activeTicketJourney && <div className="panel"><button className="secondary" type="button" onClick={() => startManual(activeTicketJourney)}>繼續已設定行程：手動報站</button></div>}
+      {activeTicketJourney && <div className="panel" ref={gpsFailureRef}>
+        {mode === "idle" && bannerWarn && banner && <p className="ride-alert warn" role="alert" aria-live="assertive" data-gps-failure="on">{banner}</p>}
+        <button className="secondary" type="button" onClick={() => startManual(activeTicketJourney)}>繼續已設定行程：手動報站</button>
+      </div>}
       <div className="panel">
         <label className="field">
           {journeyTicket?.departureStation ? `落車站（上車站已保留：${journeyTicket.departureStation}）` : "目的站"}
@@ -1458,7 +1494,7 @@ export default function TripApp() {
             if (!journeyTicket) openMap("origin");
             else {
               const panel = journeyPanelRef.current;
-              const next = panel?.querySelector<HTMLElement>("[data-journey-required]") ?? panel?.querySelector<HTMLElement>("[data-ticket-start]:not(:disabled)") ?? panel;
+              const next = panel?.querySelector<HTMLElement>("[data-journey-required]") ?? panel?.querySelector<HTMLElement>('[data-ticket-start][data-start-ready="true"]') ?? panel;
               next?.scrollIntoView({ block: "center" });
             }
           }}>{journeyTicket ? "繼續設定／開始提醒" : "下一步：揀上車站"}</button>
@@ -1512,7 +1548,7 @@ export default function TripApp() {
         </div>
       )}
       {mode === "idle" && hiddenNote && <div className="banner warn">{hiddenNote}</div>}
-      {mode === "idle" && banner && <div className={bannerWarn ? "banner warn" : "banner"}>{banner}</div>}
+      {mode === "idle" && banner && !(activeTicketJourney && bannerWarn) && <div className={bannerWarn ? "banner warn" : "banner"}>{banner}</div>}
       {mode === "idle" && (
       <>
       {ocrResult && (

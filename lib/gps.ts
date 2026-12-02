@@ -1,5 +1,11 @@
 export type GpsButtonState = "blocked" | "ready" | "watching";
 
+export const FIRST_FIX_TIMEOUT_MS = 20_000;
+
+export function firstFixTimedOut(startedAt: number, now: number, receivedFix: boolean): boolean {
+  return !receivedFix && now - startedAt >= FIRST_FIX_TIMEOUT_MS;
+}
+
 export function gpsButtonState(input: {
   canRun: boolean;
   mode: "idle" | "playback" | "gps" | "cover" | "manual";

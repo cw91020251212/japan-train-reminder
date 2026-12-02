@@ -71,3 +71,15 @@ PP-OCRv5 本機 OCR 已讀取五張提供原圖，模型／相片隱私、進度
 - [x] 保留 OCR 起站、地理身份、重置、圓角及香港提醒流程；先預覽、後更新同一正式網址，完整地圖與 OCR 資產及自然操作流程均需驗收。
 
 驗收：應用提交 `3c20a6c01b9305941368f138daf8be0159061a75` 已推送 GitHub main。Preview `17a75810-c78a-4ba5-8631-85a301f4c947`、production `a051a936-3fa1-421d-a530-321da6e8d427` 均為 deploy success，canonical 指向本輪，兩邊完整 manifest 相同且各 74/74 HTTP、MD5／SHA-256、MIME 通過；上一版 `4da6dc0d-af51-4a6d-bd25-3d3450ee30b1` 可回滾。186 項 Vitest、TypeScript、靜態建置及正式手機觸控選站→補起站→核對→小作提醒通過；九種直／橫向視口包含原本失敗的 852×393、667×320，下一步及關閉掣在畫面內。先選四ツ谷再讀票保留目的地及代々木；原 KODAMA 663 模擬 GPS 三島一次通知／三次蜂鳴、静岡結束停止定位，香港同線及兩段轉乘均通過。結果存於 `docs/map-flow-validation-2026-12-03.json`。未實乘，定位／通知／音效以測試 API 驗證；原工作樹及完整 OCR 依賴保留。
+
+## 2026-12-03 開始提醒按下無反應（本輪）
+
+使用者回報：「『我已上車，開始這趟提醒』但按下無反應？」已重現未核對時 native-disabled 掣完全不回應且仍似可用；定位被拒絕後錯誤在視口下方，設定卡重新掛載又變回未核對；watchPosition 同步拋錯未捕捉。
+
+- [x] 開始掣可按；未完成核對時顯示原因並聚焦缺少項目，CSS 不再把 disabled 綠掣偽裝成可用操作。固定「繼續設定」只捲到真正 ready 的開始掣。
+- [x] GPS 開始後即時顯示等待定位並把行程帶到首屏；首定位超時（20 秒）或 unsupported、拒絕、同步 throw 時清理 watch／timer、明示錯誤、保留已設定行程及手動接續入口。AudioContext 是可選音效，不讓建構／resume 同步錯誤阻斷提醒。
+- [x] 停站數／GPS 平行線警告仍需使用者核對；短路段和未確認路線不會觸發 GPS。缺少停站確認的點擊不會自動勾選，直接導向所欠控制項。
+- [x] 187 項 Vitest、TypeScript、`git diff --check` 及 `JTR_EXPORT=1 npm run build` 通過。393×852 觸控測試確認未核對時顯示錯誤與「完成這一步」，GPS calls=0；有效開始的等待狀態在首屏且 ride top=0.39px。等候定位不回調分支約 20 秒後逾時，拒絕及同步 throw 均顯示可見錯誤／手動接續，無 JS errors。
+- [x] 地圖目的站先選→補起站→未核對停站／ready 開始／短路段修正／實際開始及 stop clear watch，九種視口 (320×568 至 852×393、667×320) 通過；起站 OCR、行程身份保留，原 KODAMA 663→模擬 GPS 三島只提醒一次及三次蜂鳴→静岡結束並清 watch；頁面零 JS errors、零 POST。
+
+本機靜態輸出與 Chromium 測試 stub 驗收，不是真實手機 OS 定位或實乘。正式版目前仍是 `a051a936-3fa1-421d-a530-321da6e8d427`；尚待完整資產 manifest、preview 及 production 驗收後更新。原本 dirty worktree 保持不變。

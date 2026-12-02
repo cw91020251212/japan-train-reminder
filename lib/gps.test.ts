@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { lineFor, searchStations } from "./catalog";
-import { gpsButtonState, shouldFeedMatcher } from "./gps";
+import { firstFixTimedOut, FIRST_FIX_TIMEOUT_MS, gpsButtonState, shouldFeedMatcher } from "./gps";
 import { initialState, step } from "./matcher";
 
 describe("gps button", () => {
@@ -10,6 +10,14 @@ describe("gps button", () => {
     expect(gpsButtonState({ canRun: true, mode: "playback" })).toBe("blocked");
     expect(gpsButtonState({ canRun: true, mode: "gps" })).toBe("watching");
     expect(gpsButtonState({ canRun: false, mode: "gps" })).toBe("watching");
+  });
+});
+
+describe("first GPS fix deadline", () => {
+  it("times out only after the wait when no fix was received", () => {
+    expect(firstFixTimedOut(1000, 1000 + FIRST_FIX_TIMEOUT_MS - 1, false)).toBe(false);
+    expect(firstFixTimedOut(1000, 1000 + FIRST_FIX_TIMEOUT_MS, false)).toBe(true);
+    expect(firstFixTimedOut(1000, 1000 + FIRST_FIX_TIMEOUT_MS * 2, true)).toBe(false);
   });
 });
 

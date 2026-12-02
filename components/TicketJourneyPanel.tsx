@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { buildTicketJourney, proposeTicketJourneys, type TicketJourney } from "../lib/journey";
 import { getDestinationChoices } from "../lib/destination-choices";
 import type { OcrMatch } from "../lib/ocr-match";
@@ -27,6 +27,8 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
   const [customStops, setCustomStops] = useState<string[]>([]);
   const [customConfirmed, setCustomConfirmed] = useState(false);
   const [warningAccepted, setWarningAccepted] = useState(false);
+  const [startAttempted, setStartAttempted] = useState(false);
+  const startFeedbackRef = useRef<HTMLDivElement>(null);
   const destinationChanged = !!ticket.arrivalStation && destination.trim() !== ticket.arrivalStation;
   useEffect(() => {
     setChoice(null);
@@ -34,6 +36,7 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
     setCustomStops([]);
     setCustomConfirmed(false);
     setWarningAccepted(false);
+    setStartAttempted(false);
   }, [destination, destinationIds, originIds]);
   const proposal = useMemo(() => proposeTicketJourneys(
     { ...ticket, departureStation: ticket.departureStation ?? (origin.trim() || null), trainName: destinationChanged ? null : ticket.trainName },
@@ -63,6 +66,31 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
     : !journey ? option.officialStops || allStops || customConfirmed ? "請更改落車站或重新核對停站" : "下一步：核對這班車的停站"
     : journey.startMode === "blocked" ? "設定完成：請用手動報站"
     : journey.startMode === "warn" && !warningAccepted ? "請先核對下方 GPS 平行線提示，或用手動報站" : "設定完成：上車後開始提醒";
+  const startProblem = reasonText ?? (!option ? "請先選你正在乘坐的路段。"
+    : !journey ? allStops || customConfirmed || option.officialStops ? "停站不足兩站，請更改落車站或重新核對停站。" : "請先核對這班車的停站，才能決定在哪一站提醒。"
+    : journey.startMode === "blocked" ? "這段不支援 GPS，請用手動報站。" : "請先核對 GPS 平行線提示，或改用手動報站。");
+  function requestStart() {
+    if (gpsReady && journey) { onStart(journey, "gps"); return; }
+    setStartAttempted(true);
+    window.requestAnimationFrame(() => {
+      startFeedbackRef.current?.scrollIntoView({ block: "center" });
+      startFeedbackRef.current?.focus({ preventScroll: true });
+    });
+  }
+  function completeNextStep() {
+    if (journey?.startMode === "blocked") { onStart(journey, "manual"); return; }
+    if (!journey && option && (allStops || customConfirmed || option.officialStops)) {
+      onChooseDestination?.();
+      return;
+    }
+    const section = startFeedbackRef.current?.closest("section");
+    const required = section?.querySelector<HTMLElement>("[data-journey-required]");
+    if (required) {
+      required.scrollIntoView({ block: "center" });
+      required.querySelector<HTMLElement>("input:not(:disabled), button")?.focus({ preventScroll: true });
+    } else if (proposal.reason === "need-origin" && onChooseOrigin) onChooseOrigin();
+    else if (onChooseDestination) onChooseDestination();
+  }
 
   return (
     <section className="panel ticket-journey" data-ticket-journey="on">
@@ -126,7 +154,11 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
         </> : <p className="note tight">{option.officialStops || allStops || customConfirmed ? "這個設定不足兩個停站，不能做到提前兩站提醒；請核對落車站。" : "先核對停站，才能決定在哪一站提醒。"}</p>}
       </>}
       <div className="actions">
-        <button className="action primary" data-ticket-start="gps" type="button" disabled={!gpsReady} onClick={() => { if (journey) onStart(journey, "gps"); }}>我已上車，開始這趟提醒</button>
+        <button className={gpsReady ? "action primary" : "secondary"} data-ticket-start="gps" data-start-ready={gpsReady ? "true" : "false"} type="button" onClick={requestStart}>我已上車，開始這趟提醒</button>
+        {startAttempted && !gpsReady && <div ref={startFeedbackRef} className="start-feedback" data-start-feedback="on" tabIndex={-1}>
+          <p role="alert">還未開始提醒：{startProblem}</p>
+          <button className="secondary" type="button" data-start-next="on" onClick={completeNextStep}>{journey?.startMode === "blocked" ? "改用手動報站" : !journey && option && (allStops || customConfirmed || option.officialStops) ? "更改落車站" : "完成這一步"}</button>
+        </div>}
         {journey && <>
           <button className="secondary" data-ticket-start="manual" type="button" onClick={() => onStart(journey, "manual")}>改用手動報站</button>
           <button className="secondary" data-ticket-start="demo" type="button" onClick={() => onStart(journey, "demo")}>示範提醒</button>

@@ -128,7 +128,7 @@ JTR_EXPORT=1 npm run build
 
 地圖點車站仍只是選取，不會自行啟動 GPS。底部改為「下一步：設定提醒」，確認後關閉地圖並接回主頁設定。只有落車站時顯示「在地圖揀上車站／拍車票帶入起站／選車票相片」。`StationMapPicker.purpose` 和 iframe 的 `select=origin` 用於補起站；必須保留已確認的目的地及 IDs，選好起站便返回，不要求重選落車站。只有文字目的地、沒有已確認地理身份時，不用補起站模式偷偷選一個同名落車地點。讀票補起站亦保留原地圖目的地，不能被票面到站覆蓋。
 
-`TicketJourneyPanel` 保持開始掣可見，但缺資料或未核對時禁用；手動／示範要有可建置行程才出現。`data-journey-required` 指向仍欠的路段、停站或 GPS 核對，主頁固定「繼續設定／開始提醒」會帶到該項，完成後帶到可用開始掣。`journey.ts` 的停站、方向、幾何和至少三個停站名字的規則沒有放寬。GPS blocked 的已確認行程仍可手動報站，warn 必須確認平行線提示才開 GPS。
+`TicketJourneyPanel` 保持開始掣可見且可按；缺資料或未核對時會先說明欠項並提供操作，不啟動 GPS。`data-journey-required` 指向仍欠的路段、停站或 GPS 核對，主頁固定「繼續設定／開始提醒」會帶到該項，完成後帶到 `data-start-ready="true"` 的可用開始掣。`journey.ts` 的停站、方向、幾何和至少三個停站名字的規則沒有放寬。GPS blocked 的已確認行程仍可手動報站，warn 必須確認平行線提示才開 GPS。
 
 資料未能接成單一路段時，提供改起／落車站及「保留落車站，改用一般／轉乘設定」。後者重用 `discardTicket()`，清 OCR／起站、舊行程和轉乘確認，保留 `mapDestination.ids`；`mapGeneral` 明確區分此備援與仍欠起站的地圖行程。不可移除 `canRun` 的 `!journeyTicket` 來旁路停站核對，也不能把此備援稱為自動完成原起訖或全日本轉乘規劃。
 
@@ -137,3 +137,14 @@ JTR_EXPORT=1 npm run build
 應用提交 `3c20a6c01b9305941368f138daf8be0159061a75` 已推送 GitHub main。Preview `17a75810-c78a-4ba5-8631-85a301f4c947` 完成 74/74 HTTP、MD5／SHA-256、MIME 及新地圖／讀票操作核對後，沿用其完整 files manifest 發布 production `a051a936-3fa1-421d-a530-321da6e8d427`（2026-12-02T18:20:51Z，production/main/deploy success），canonical 指向此版本，兩者 manifest 完全相同。發布前已核對 GitHub 和 canonical 未被其他人更動；上一版 `4da6dc0d-af51-4a6d-bd25-3d3450ee30b1` 保留可回滾。正式站最後逐檔及功能驗收結果會保存在 `docs/map-flow-validation-2026-12-03.json`。
 
 正式網址最終 74/74 HTTP、MD5／SHA-256、MIME 通過，完整保留原 OCR、香港及地圖資產。186 項 Vitest、TypeScript 和靜態匯出通過；新增五項行程卡測試檢查缺起站、未知停站、無連續路段、太短路段及 GPS 警告時開始入口不消失亦不旁路核對。正式站以手機觸控圖點確認、福生落車→青梅上車→小作手動提前兩站提醒、明確按開始才建立 GPS watch／停止後清 watch、九種直／橫向視口及改一般設定保留目的地身份均通過。先揀四ツ谷再讀金額票仍保留四ツ谷及票面代々木；原 KODAMA 663 票模擬 GPS 在三島通知一次／蜂鳴三次、静岡結束並停止定位；香港同線及兩段轉乘提醒亦通過。這些是 Chromium 手機視口／觸控及模擬 GPS、通知、聲音 API 的驗收，未實際乘車，沒有背景、地下或所有手機型號的保證。測試票相沒有加入公開資產或上傳到應用伺服器。原 dirty worktree 沒有 reset、clean 或覆寫，短效上傳憑證已從專案外刪除。
+
+
+## 2026-12-03 開始提醒無回應：修正與維護規則
+
+使用者回報按「我已上車，開始這趟提醒」沒有反應。本輪用 393×852 手機觸控重現：未核對停站時按鈕是 HTML `disabled`，但舊 CSS 令 disabled 綠色主按鈕仍有 0.85 opacity，看起來可以按；即使強制觸控亦不會有任何事件。GPS 錯誤回到 idle 時，原訊息放在頁尾，容易離開目前視窗；`watchPosition()` 同步 throw 亦會令 GPS mode／interval 殘留而沒有錯誤；首次定位沒有回調時應用會無限顯示定位中。
+
+現在開始入口一直可按，但未就緒時按下會顯示 `role=alert`，捲到所欠的起站／路段／停站／GPS 警告並提供對應操作。按鈕的 `data-start-ready` 表示是否可啟動，不能只憑按鈕 enabled 推斷 GPS 已核對。要修改固定 dock 導航時，優先找 `[data-journey-required]`，其次只找 `[data-ticket-start][data-start-ready="true"]`，不能用 `:not(:disabled)`，因為未就緒掣本身仍可按來查看原因。
+
+有效開始才呼叫 GPS。畫面先顯示「正在等候定位，尚未確認列車位置」，ride 捲到視窗頂；首次無位置會由錯誤 callback 或 20 秒 watchdog 結束等待，不推進 matcher、不自動轉手動、不自動重試。沒有 geolocation API、定位拒絕、註冊 watch 同步 throw 均需清除計時器／watch、同步退出 GPS mode、保留已設定行程，並把醒目錯誤與明確「繼續已設定行程：手動報站」操作放在同一屏。選擇 GPS、停站核對及平行線警告仍需用戶親自確認；不可預勾或放寬兩站距離規則。optional AudioContext 建立／resume 失敗不可阻擋提醒。
+
+驗收需以觸控測未核對的開始按鈕，確認 GPS 呼叫數仍為 0、錯誤能看見並可直接修正；有效開始後確認等待字樣在首屏、ride 可見，停下仍清理 watch。並覆蓋拒絕、unsupported、watch 同步 throw、長期無首 fix timeout、手動接續、GPS 警告未確認及設定不足分支。自動化要 stub geolocation／通知／聲音，不觸發真實外部定位或通知；build 與單元測試不代替實際視口檢查。

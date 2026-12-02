@@ -531,3 +531,40 @@ button:focus-visible, input:focus-visible, .ack:focus-within {
   outline: 3px solid #141414;
   outline-offset: 2px;
 }
+
+.place-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; max-width: 28rem; margin: 0 auto; padding: 0.55rem 1rem; background: #141414; color: #f4f0e6; font-weight: 800; }
+.place-switch { min-height: 2.3rem; padding: 0.35rem 0.7rem; border: 1px solid #d9d3c7; border-radius: 12px; background: transparent; color: #f4f0e6; font-size: 0.95rem; }
+.place-list { padding-top: 1rem; }
+.place-pick { display: flex; flex-direction: column; gap: 0.25rem; width: 100%; min-height: 4.4rem; padding: 0.8rem 0.9rem; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--ink); text-align: left; }
+.place-pick strong { font-size: 1.2rem; }
+.place-pick small { color: var(--muted); font-size: 0.95rem; }
+.hk-picker select { border: 1px solid #1a1a1a; background: #fffdf8; min-height: 3.25rem; padding: 0.75rem 0.9rem; border-radius: 14px; font-size: 1.125rem; font-weight: 400; width: 100%; touch-action: manipulation; }
+
+/* Hong Kong manual MTR trip interface */
+.hk-app { padding-bottom: calc(3rem + env(safe-area-inset-bottom)); }
+.hk-setup { padding-top: 1rem; }
+.hk-picker { display: grid; gap: 0.7rem; margin-bottom: 0.8rem; }
+.hk-picker .field { gap: 0.35rem; }
+.hk-picker select { appearance: auto; }
+.hk-route-card { margin-top: 0.9rem; padding: 0.9rem; border: 1px solid var(--thin); border-radius: 16px; background: var(--surface); }
+.hk-route-heading { margin: 0; color: var(--accent); font-size: 0.95rem; font-weight: 900; }
+.hk-route-title { margin: 0.25rem 0 0.7rem; font-size: 1.35rem; font-weight: 900; }
+.hk-route-leg { display: grid; grid-template-columns: auto 1fr; gap: 0.1rem 0.6rem; margin: 0; padding: 0.5rem 0; border-top: 1px solid var(--thin); line-height: 1.45; }
+.hk-route-leg strong { text-align: right; }
+.hk-route-leg span:last-child { grid-column: 1 / -1; color: var(--muted); }
+.hk-transfer-note { margin: 0.35rem 0 0; color: var(--navy); font-weight: 800; }
+.hk-inline-note { margin: 0.65rem 0 0; padding: 0.7rem; border-radius: 12px; background: var(--amber-bg); color: var(--ink); font-weight: 700; line-height: 1.45; }
+.hk-ride { padding-top: calc(1rem + env(safe-area-inset-top)); }
+.hk-message { margin: 0.75rem 0 0; padding: 0.8rem; border-radius: 14px; background: #e4f5ef; color: var(--navy); font-weight: 800; line-height: 1.5; }
+.hk-trip-stops { list-style: none; margin: 0.8rem 0 0; padding: 0; }
+.hk-trip-stops li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 0.6rem; align-items: center; min-height: 3.2rem; padding: 0.45rem 0.2rem 0.45rem 0.8rem; border-top: 1px solid var(--thin); font-size: 1.1rem; font-weight: 750; }
+.hk-trip-stops li.here { border-radius: 12px; background: #e4f5ef; color: var(--green); }
+.hk-trip-stops li.passed { color: var(--muted); }
+.hk-trip-stops li strong { color: var(--accent); font-size: 0.95rem; }
+.hk-trip-stops li button { min-height: 2.5rem; padding: 0.35rem 0.75rem; border: 1px solid var(--accent); border-radius: 12px; background: var(--surface); color: var(--accent); font-size: 0.95rem; font-weight: 850; }
+.hk-finished { margin-top: 1rem; padding-bottom: 1rem; }
+.hk-finished .secondary { margin-top: 0.5rem; }
+.hk-footer { padding: 0 1rem 1rem; color: var(--muted); font-size: 0.9rem; line-height: 1.5; }
+.hk-footer summary { width: fit-content; cursor: pointer; font-weight: 700; }
+.hk-footer p { overflow-wrap: anywhere; }
+.hk-footer a { color: var(--navy); }

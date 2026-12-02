@@ -1,5 +1,43 @@
+"use client";
+
+import { useState } from "react";
+import HkTripApp from "../components/HkTripApp";
 import TripApp from "../components/TripApp";
 
+type Place = "jp" | "hk";
+const PLACES: { id: Place; label: string; note: string }[] = [
+  { id: "jp", label: "日本", note: "全國鐵路。畫面開著才定位。" },
+  { id: "hk", label: "香港", note: "港鐵。點站提前 2 站。沒有列車位置。" },
+];
+
 export default function Page() {
-  return <TripApp />;
+  const [place, setPlace] = useState<Place | null>(null);
+  const selected = PLACES.find((item) => item.id === place);
+
+  if (selected) {
+    const switchPlace = () => {
+      if (window.confirm("換地方會停止目前行程。要換嗎？")) setPlace(null);
+    };
+    return <>
+      <div className="place-bar">
+        <span>{selected.label}</span>
+        <button type="button" className="place-switch" onClick={switchPlace}>換地方</button>
+      </div>
+      {place === "hk" ? <HkTripApp /> : <TripApp />}
+    </>;
+  }
+
+  return <main className="app">
+    <header className="top">
+      <p className="kicker">先選地方</p>
+      <h1>終點前提醒</h1>
+      <p>選擇使用日本或香港的鐵路提醒。</p>
+    </header>
+    <div className="results place-list">
+      {PLACES.map((item) => <button key={item.id} type="button" className="place-pick" data-place={item.id} onClick={() => setPlace(item.id)}>
+        <strong>{item.label}</strong>
+        <small>{item.note}</small>
+      </button>)}
+    </div>
+  </main>;
 }

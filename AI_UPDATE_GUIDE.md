@@ -188,7 +188,7 @@ GitHub main 的功能提交為 `0b8d50c51c804534e90b2ab9e556bf86be4ec019`。Work
 
 使用者明確拒絕示意圖（站點圓點重疊、放到最大仍難以揀站），要求還原本來的地理地圖；Jorudan 只作視覺參考，不再繼續示意圖方案。本輪把 `public/route-map/` 的 `index.html`、`map-picker.js`、`map-picker.css`、`map-data.js` 還原至 `38cec4bef3f6ec14282e592ce5622d4a239442ec` 的 Leaflet／OSM 版本，保留站名搜尋、直接點站、起站／落車站選擇及主頁 iframe 流程。刪除 `public/route-map/schematic-map.js`、`lib/schematic-map.test.ts` 及 `lib/map-data.test.ts` 內只測試已移除 `routes`／`routeStations` 的四個案例；轉車仍未實作，不要說成已完成。
 
-還原提交為 `cfc611d0f97d1e55fcd171bb6abd6559cfa3c306`。`npm test` 為 188 項（19 檔）全數通過，`JTR_EXPORT=1 npm run build` 成功，最終 `out/` 75 檔；`route-map/index.html`、`map-picker.js`、`map-picker.css`、`map-data.js` 的本機 MD5 與正式站完全相同。車票辨識依賴沒有改動，正式站 OCR 回歸以「鳥羽→松阪」車票相片實測，成功讀出上車站鳥羽及目的站松阪，沒有 JS 例外。
+還原提交為 `cfc611d0f97d1e55fcd171bb6abd6559cfa3c306`。`npm test` 為 188 項（19 檔）全數通過，`JTR_EXPORT=1 npm run build` 成功，最終 `out/` 75 檔；`route-map/index.html`、`map-picker.js`、`map-picker.css`、`map-data.js` 的本機 MD5 與正式站完全相同。已部署的建置（排除臨時 `_manifest.json`）75/75 資產通過 HTTP 200、大小及 MD5 核對。車票辨識依賴沒有改動，正式站 OCR 回歸以「鳥羽→松阪」車票相片實測，成功讀出上車站鳥羽及目的站松阪，沒有 JS 例外。
 
 Workers `japan-train-reminder-assets` 已部署 version 3 `e5ecebeb-e4f1-4e27-8578-8406899206cd`（deployment `da575758-55f9-4fac-aff9-3ca032cf84a4`，100%）。version 3 以完成資產 JWT 建立；API 回應的 `script_runtime.assets` 只顯示 `serve_directly: true`、`base_path: "/"`，沒有另行回顯 `html_handling`／`not_found_handling`，但 `/route-map/` 及尾斜線路由正常，實際使用預設 `auto-trailing-slash`。上一個示意圖 version 1 `1dd3fc2a-4841-4728-b272-29d993fc07b2` 及沿線面板 version 2 `92ddd32a-f8e6-4186-8898-362875ad6a8a` 均保留作回滾。Pages canonical 仍為 `513147b1-a030-442e-9fa7-aa009fcbe5e4`，`_worker.js` 代理未改；完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
 

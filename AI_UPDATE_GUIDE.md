@@ -167,3 +167,19 @@ Cloudflare Pages Direct Upload 在本專案出現已知回歸：preview 只含 `
 4. 部署後必須確認 deployment 的 `uses_functions` 為 `true`，並對 preview 逐項核對 `out/` 的 75 個資產 HTTP／MD5；首頁第一次載入可能因大型 JS chunk 冷啟動失敗而未能水合，應 reload 後確認 `__reactFiber` 已掛上再驗收，不能把靜態 HTML 可見當成完成。
 
 回滾：Pages 上一個完整正式部署 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留；如代理版本有問題，可用 Pages rollback API 或重新部署該版本。Workers 資產 Worker 可獨立回滾／更新，不影響 Pages 部署記錄。所有測試部署（`aa860ecd`、`97b863be`、`7dce760c` 及較早的 404 測試）驗收後可刪除，但不要刪 `6970cb55` 及最終 production deployment。
+
+## 2026-12-03 沿線落車站面板
+
+使用者不熟悉日本站名，要求在地圖揀起點後，直接看到起點所在路線的沿線車站，從中揀落車站，不必在全國地圖上找。本輪只做沿線落車站，轉車功能仍未實作，不要把它說成已完成轉車規劃。
+
+`buildMapData` 現同時回傳 `routes` 及 `routesByPoint`：每條原始路線按 `line.stations` 的站序建立 `pointIds`，同一路線重複經過的合併站只保留一次；跨線共站的同一個 point 會索引到所有相關路線。`routeStations(points, route)` 按原線站序取回車站，跳過不存在的 id。不要把同名站當成共站；只有 `buildMapData` 已合併的地理 point 才會共用。
+
+`map-picker.js` 在頁尾渲染 `#line-panel`，只在已設定 `origin`、不是 `selectingOrigin`、資料已載入且起點至少有一條路線時顯示。路線按站數由長至短排序；若已有 `picked` 落車站，預設選包含它的路線，否則選最長路線。`#line-chooser` 只在一條以上路線時顯示；切換路線會清除舊落車站並重繪。沿線按鈕按原線站序排列，起站按鈕 disabled 並標示「上車」；點其他站只選落車站，不會自動提交，仍要按「下一步：設定提醒」。`selectingOrigin` 或 `fixedOrigin` 起站待確認時不可顯示面板；已確認的 `fixedOrigin` 會自動列出沿線。`syncLinePanelSelection()` 同步 `.picked`、`aria-selected`，`selectPoint()` 仍保留原本地圖點選行為。
+
+本輪修改 `lib/map-data.test.ts`、`public/route-map/index.html`、`map-data.js`、`map-picker.js`、`map-picker.css`。196 項 Vitest（20 檔）、`npx tsc --noEmit`、`JTR_EXPORT=1 npm run build` 通過；最終 `out/` 為 76 檔（新增 Next 輸出的 `/index.txt`，不是硬編碼的完整性標準）。臨時 `_manifest.json` 不可部署。
+
+GitHub main 的功能提交為 `0b8d50c51c804534e90b2ab9e556bf86be4ec019`。Workers `japan-train-reminder-assets` 已部署 version 2 `92ddd32a-f8e6-4186-8898-362875ad6a8a`（deployment `8617ec23-56b2-4c4a-9c50-b24b96959efb`，100%），上一個 version 1 `1dd3fc2a-4841-4728-b272-29d993fc07b2` 保留。Pages canonical 仍為 `513147b1-a030-442e-9fa7-aa009fcbe5e4`，因為 `_worker.js` 代理內容未改；完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+正式 Workers 76/76 資產通過 HTTP、大小及 MD5 核對；Pages `/`、`/route-map/`、map-picker JS／CSS、map-data JS 均 200，HTML／JS／CSS 標記存在。正式站驗收：直接以 `fixedOrigin=横浜` 開啟會列出 5 條路線，預設京急本線 47 站，起站標示「横浜 上車」；點戸部後橙色選中、下一步啟用。主頁 iframe 流程為搜尋横浜→設為起站→切東横線 13 站→點反町→下一步，主頁顯示「上車站：横浜／落車站：反町」「東急電鉄 · 東横線」，原有「核對停站」流程保留。香港頁面及兩個車票檔案輸入仍在，console 無錯誤。以上是 Chromium 模擬驗收，不是實際乘車保證。
+
+回滾沿線面板要回滾 Workers 資產，而不是只回滾 Pages：把 `japan-train-reminder-assets` 的 deployment 指向 version 1 `1dd3fc2a-4841-4728-b272-29d993fc07b2` 100%，再逐檔核對舊版 75 個資產。Pages rollback 只會換代理版本，仍會代理到目前的 Workers version；若代理本身有問題，才使用 `6970cb55` 或重新部署完整 Direct Upload。不要把 Pages rollback 當成已還原靜態資產。

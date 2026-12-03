@@ -518,6 +518,18 @@ h1 { font-size: 1.85rem; margin: 0.15rem 0 0; font-weight: 700; line-height: 1.2
 .dock > button, .dock-row > button { min-width: 0; max-width: 100%; }
 .dock-row { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0.5rem; }
 .dock-row > button:only-child { grid-column: 1 / -1; }
+.dock.setup {
+  position: static;
+  width: 100%;
+  max-width: none;
+  margin-top: 1rem;
+  border-top: 1px solid var(--thin);
+  box-shadow: none;
+}
+.app:has(.dock.setup) { padding-bottom: calc(1rem + env(safe-area-inset-bottom)); }
+.ticket-journey [data-journey-required],
+.ticket-journey [data-ticket-start],
+.ticket-journey .actions { scroll-margin-block: 1rem; }
 
 .banner {
   margin: 0.9rem 1rem 0;
@@ -679,3 +691,5 @@ button:focus-visible, input:focus-visible, .ack:focus-within {
 @media (max-width: 480px) {
   .station-map-dialog { width: calc(100vw - 8px); height: calc(100dvh - 8px); border-radius: 14px; }
 }
+.journey-other { margin-top: 0.8rem; }
+.journey-other .secondary { margin-top: 0.5rem; }

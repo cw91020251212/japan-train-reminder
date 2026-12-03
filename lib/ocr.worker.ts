@@ -34,8 +34,17 @@ self.onmessage = async ({ data }: MessageEvent<ArrayBuffer>) => {
     });
     progress("啟動本機辨識引擎，首次可能較慢。", 55);
     await service.initialize();
-    progress("正在找出票面文字並讀取日文。請保持這個分頁開著。", 65);
-    const result = await service.recognize(data);
+    progress("正在放大票面文字並讀取日文。請保持這個分頁開著。", 65);
+    const bitmap = await createImageBitmap(new Blob([data]));
+    const scale = Math.max(1, 1600 / Math.max(bitmap.width, bitmap.height));
+    const canvas = new OffscreenCanvas(Math.round(bitmap.width * scale), Math.round(bitmap.height * scale));
+    const context = canvas.getContext("2d");
+    if (!context) throw new Error("未能準備票面影像，請再試一張。");
+    context.imageSmoothingEnabled = true;
+    context.imageSmoothingQuality = "high";
+    context.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    bitmap.close();
+    const result = await service.recognize(canvas);
     progress("文字讀取完成，正在核對票面欄位。", 98);
     self.postMessage({ type: "result", match: interpretTicketDocument(result), result });
   } catch (error) {

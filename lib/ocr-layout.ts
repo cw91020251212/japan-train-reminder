@@ -46,10 +46,23 @@ function alignedStation(words: TicketWord[], clock: TicketWord): string | null {
   return unique.length === 1 ? unique[0] : null;
 }
 
+function pairedTicketStations(document: TicketDocument, words: TicketWord[]): { departure: string; arrival: string } | null {
+  const hasFare = words.some((word) => /\d{1,5}円/u.test(word.text.normalize("NFKC")));
+  const hasCompany = words.some((word) => /(?:鉄道|会社線|電鉄)$/u.test(word.text.normalize("NFKC").replace(/\s/g, "")));
+  if (!hasFare || !hasCompany) return null;
+  for (const line of document.lines) {
+    const names = [...new Set(line.map((word) => station(word)).filter((name): name is string => Boolean(name)))];
+    if (names.length === 2) return { departure: names[0], arrival: names[1] };
+  }
+  return null;
+}
+
 /** Preserve raw text separately; derived labels have explicit geometric/role evidence. */
 export function interpretTicketDocument(document: TicketDocument): OcrMatch {
   const words = document.lines.flat();
   const additions: string[] = [];
+  const paired = pairedTicketStations(document, words);
+  if (paired) additions.push(`乗車駅: ${paired.departure}`, `到着駅: ${paired.arrival}`);
   const departures = words.filter((word) => time(word, "発"));
   const arrivals = words.filter((word) => time(word, "着"));
   if (departures.length === 1 && arrivals.length === 1) {

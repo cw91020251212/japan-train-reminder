@@ -51,3 +51,21 @@ describe("ticket coordinates from actual local OCR", () => {
     expect(result.query).toBe("");
   });
 });
+
+describe("ticket lines with two station names", () => {
+  it("reads left-to-right endpoints when a railway company and fare prove ticket layout", () => {
+    const document: TicketDocument = {
+      text: "近畿日本鉄道\n乗車券\n590円\n鳥羽 松阪\nTOBA MATSUSAKA",
+      lines: [
+        [word("近畿日本鉄道", 0, 0)],
+        [word("乗車券", 0, 25)],
+        [word("590円", 200, 25)],
+        [word("鳥羽", 0, 55), word("松阪", 200, 55)],
+        [word("TOBA", 0, 85), word("MATSUSAKA", 200, 85)],
+      ],
+    };
+    expect(interpretTicketDocument(document)).toMatchObject({
+      departureStation: "鳥羽", arrivalStation: "松阪", query: "松阪", ticketKind: "destination",
+    });
+  });
+});

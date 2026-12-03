@@ -261,9 +261,11 @@ export default function TripApp() {
         retainedDestination
           ? `已保留地圖落車站「${retainedDestination.name}」。請核對車票起站及這趟停站。`
           : applied.ticketKind === "fare-zone"
-          ? applied.fareZoneText?.includes("未讀清")
-            ? "已保留金額票的上車站。區間字樣未讀清，票價不決定目的站；補落車站後會接成行程。"
-            : "已保留金額票的上車站。補你要落車的站，就能繼續設定這趟提醒。"
+          ? applied.departureStation
+            ? applied.fareZoneText?.includes("未讀清")
+              ? "已保留金額票的上車站。區間字樣未讀清，票價不決定目的站；補落車站後會接成行程。"
+              : "已保留金額票的上車站。補你要落車的站，就能繼續設定這趟提醒。"
+            : "讀到金額票，但未認出上車站。請輸入或在地圖補上車站，再補落車站。"
           : applied.arrivalStation
           ? `已讀到目的站「${applied.arrivalStation}」。請核對上方車票行程及停站，確認上車後開始提醒。`
           : applied.query
@@ -778,6 +780,9 @@ export default function TripApp() {
   }
 
   function discardTicket() {
+    const keptStation = selected ?? (mapDestination
+      ? CATALOG.find((station) => mapDestination.ids.includes(station.id)) ?? null
+      : null);
     stopMoving();
     setMode("idle");
     setActiveTicketJourney(null);
@@ -786,7 +791,7 @@ export default function TripApp() {
     setOcrExactName(null);
     setMapOrigin(null);
     setMapGeneral(true);
-    setSelected(null);
+    setSelected(keptStation);
     clearTransfer();
     resetMatcher();
   }
@@ -1488,7 +1493,7 @@ export default function TripApp() {
           </button>
         </section>
       )}
-      <div className="dock">
+      <div className={`dock${mode === "idle" && (journeyTicket || (mapDestination && !mapGeneral)) ? " setup" : ""}`}>
         {mode === "idle" && (journeyTicket || (mapDestination && !mapGeneral)) ? <>
           <button className="action primary" data-journey-continue="on" type="button" disabled={ocrBusy} onClick={() => {
             if (!journeyTicket) openMap("origin");

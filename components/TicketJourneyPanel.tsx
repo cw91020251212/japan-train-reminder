@@ -165,7 +165,10 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
         </>}
       </div>
       {journey && <p className="note tight">{journey.startMode === "blocked" ? "這段不支援 GPS 提醒，可用手動報站。" : `在「${journey.option.origin.name}」上車後開始定位；途中加入請改用手動報站。`}</p>}
-      <button className="secondary" data-journey-discard="on" type="button" onClick={onDiscard}>保留落車站，改用一般／轉乘設定</button>
+      <details className="app-details journey-other">
+        <summary>其他設定方式</summary>
+        <button className="secondary" data-journey-discard="on" type="button" onClick={onDiscard}>保留落車站，改用一般／轉乘設定</button>
+      </details>
     </section>
   );
 }

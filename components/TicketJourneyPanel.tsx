@@ -95,9 +95,19 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
   return (
     <section className="panel ticket-journey" data-ticket-journey="on">
       <p className="photo-label">{source === "map" ? "地圖行程" : "車票行程"}</p>
-      {ticket.departureStation && <p className="note tight">上車站：{ticket.departureStation}{ticket.ticketKind === "fare-zone" ? "。只需補缺少的落車站。" : ""}</p>}
+      <h2 className="journey-stations" data-journey-stations="on">
+        <span className="journey-station">
+          <span className="journey-station-label">上車站</span>
+          <strong className={`journey-station-name${ticket.departureStation ? "" : " missing"}`}>{ticket.departureStation ?? "未讀到"}</strong>
+        </span>
+        <span className="journey-station-arrow" aria-hidden="true">→</span>
+        <span className="journey-station">
+          <span className="journey-station-label">落車站</span>
+          <strong className={`journey-station-name${destination ? "" : " missing"}`}>{destination || "未選"}</strong>
+        </span>
+      </h2>
+      {ticket.departureStation && ticket.ticketKind === "fare-zone" && <p className="note tight">只需補缺少的落車站。</p>}
       {!ticket.departureStation && <label className="field">上車站<input value={origin} placeholder="補上未讀到的上車站" onChange={(event) => setOrigin(event.target.value)} /></label>}
-      {destinationIds && <p className="note tight">落車站：{destination}</p>}
       <p className="journey-next" data-journey-next="on" role="status">{nextStep}</p>
       <div className="actions tight">
         {onChooseOrigin && (source === "map" || !ticket.departureStation) && <button className="secondary" type="button" data-map-choose-origin="on" onClick={onChooseOrigin}>{ticket.departureStation ? "更改上車站" : "在地圖揀上車站"}</button>}
@@ -122,18 +132,18 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
             <label className="field destination-select">選擇下車站
               <select data-destination-choice="on" value={choices.selected ?? (destination && !selectable.has(destination) ? destination : "")} onChange={(event) => onDestinationChange(event.target.value)}>
                 <option value="">請選擇車站</option>
-                {destination && !selectable.has(destination) && <option value={destination}>目前輸入：{destination}</option>}
+                {destination && !selectable.has(destination) && <option value={destination}>{destination}</option>}
                 {choices.common.length > 0 && <optgroup label="上車站同一路線資料的車站（不代表這班車必停）">{choices.common.map((name) => <option value={name} key={`common-${name}`}>{name}</option>)}</optgroup>}
                 {choices.other.length > 0 && <optgroup label="其他路線車站（可能需要轉乘）">{choices.other.map((name) => <option value={name} key={`other-${name}`}>{name}</option>)}</optgroup>}
               </select>
             </label>
+            {destination && !selectable.has(destination) && <p className="note tight">目前輸入的「{destination}」不在這條線的候選清單；你仍可保留，或改選其他站。</p>}
             {choices.common.length === 0 && !destinationSearch.trim() && <p className="note tight">暫時未有這個上車站的共用路線候選；可搜尋並顯示其他車站。</p>}
             <label className="ack destination-other"><input type="checkbox" checked={showOther} onChange={(event) => setShowOther(event.target.checked)} /><span>也顯示其他路線的車站（可能要轉乘，未經程式驗證）</span></label>
           </>;
         })()}
       </>}
       {option && <>
-        <h2 className="journey-route">{option.origin.name} → {option.destination.name}</h2>
         <p className="note tight">{ticket.trainName ? `${ticket.trainName}${destinationChanged ? "（目的站已改，不能當作新行程列車）" : ""} · ` : ""}{option.origin.company} · {option.origin.line}</p>
         <p className="note tight">{option.officialStops ? "列車資料涵蓋這段直達路線。" : "共同路段：請核對這班車是否直達及停站。"}</p>
         {(ticket.departureTime || ticket.arrivalTime) && <details className="ticket-times"><summary>票面時間</summary><p className="note tight">{ticket.departureTime ?? "未讀到"} 出發 → {ticket.arrivalTime ?? "未讀到"} 到站（日本時間）{ticket.travelDate ? ` · ${ticket.travelDate}` : ""}</p></details>}

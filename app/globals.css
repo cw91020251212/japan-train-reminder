@@ -144,11 +144,18 @@ h1 { font-size: 1.85rem; margin: 0.15rem 0 0; font-weight: 700; line-height: 1.2
 .ticket-ocr-result pre { max-height: 14rem; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.9rem; }
 .top > button { margin-top: 0.8rem; }
 .ticket-journey { margin: 0.9rem 0.65rem; padding: 1rem; border: 2px solid var(--accent); border-radius: 14px; background: var(--surface); }
+.journey-stations { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 0.45rem; margin: 0.5rem 0 0.2rem; padding: 0.7rem 0.75rem; border: 1px solid var(--thin); border-radius: 14px; background: #f2faf7; }
+.journey-station { min-width: 0; }
+.journey-station-label { display: block; color: var(--muted); font-size: 0.78rem; font-weight: 800; letter-spacing: 0.04em; }
+.journey-station-name { display: block; margin-top: 0.08rem; color: var(--navy); font-size: clamp(1.55rem, 7.5vw, 2rem); font-weight: 900; line-height: 1.12; overflow-wrap: anywhere; }
+.journey-station-name.missing { color: var(--muted); font-size: 1.2rem; }
+.journey-station-arrow { color: var(--accent); font-size: 1.4rem; font-weight: 900; }
 .start-feedback { margin-top: 0.65rem; padding: 0.75rem; border: 2px solid var(--danger); border-radius: 14px; background: #fff1f2; }
 .start-feedback p { margin: 0; font-weight: 800; line-height: 1.45; }
 .start-feedback .secondary { margin-top: 0.6rem; }
 .ticket-journey .field { margin-top: 0.65rem; }
 .ticket-journey .destination-search, .ticket-journey .destination-select { margin-top: 0.65rem; }
+.ticket-journey .destination-select select { min-height: 3.6rem; font-size: 1.5rem; font-weight: 800; }
 .ticket-journey .destination-other { margin-top: 0.45rem; }
 .journey-route { margin: 0.65rem 0 0; font-size: 1.5rem; line-height: 1.35; }
 .journey-stops { padding-left: 1.4rem; line-height: 1.6; }

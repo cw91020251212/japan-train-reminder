@@ -213,3 +213,15 @@ Workers `japan-train-reminder-assets` 已部署 version 3 `e5ecebeb-e4f1-4e27-85
 以上是 Chromium 手機／桌面視口、模擬點擊及本地資產核對，不是實際乘車、背景定位或全日本轉乘保證。
 
 GitHub main 的應用程式提交為 `a9b7f9a`（`Add along-line destination picker and main entry`），已推送至 `origin/main`；本文件其後只補驗收描述，不需要重新部署。
+
+## 2026-12-04 放大上車站／落車站名稱
+
+使用者指出「上車站」及「落車站」是行程面板最重要的兩個資料，必須一眼看到，不可與普通文字同大小。本輪只在 `components/TicketJourneyPanel.tsx` 及 `app/globals.css` 處理顯示層，不改 OCR、落車站候選、沿線選站或地圖資料。
+
+`TicketJourneyPanel` 新增 `[data-journey-stations]` 區塊：左邊小標籤「上車站」加 `strong.journey-station-name`，中間箭嘴，右邊「落車站」加同名樣式；缺少上車站顯示「未讀到」，缺少落車站顯示「未選」，兩者加 `.missing`。原本 `h2.journey-route` 的細字「上車站：…／落車站：…」已移除，避免重複。下車站下拉的選項文字由「目前輸入：松阪」改為純「松阪」；當輸入站不在該線候選清單時，下方提示「目前輸入的『松阪』不在這條線的候選清單；你仍可保留，或改選其他站。」。`aria-label="行程車站"` 已移除，讓兩個站名成為可讀文字。
+
+CSS：`.journey-stations` 為三欄 grid、淺綠底框；`.journey-station-label` 0.78rem 灰字；`.journey-station-name` 為 `clamp(1.55rem, 7.5vw, 2rem)`、900 字重、深藍、`overflow-wrap:anywhere`；`.missing` 為 1.2rem 灰字。下車站 `select` 為 `min-height:3.6rem`、1.5rem、800 字重。深色按鈕白字及陰影規則未改。
+
+驗收：`npm test` 192 項（19 檔）全過、`npx tsc --noEmit` 無錯、`JTR_EXPORT=1 npm run build` 成功，`out/` 75 檔。本地及正式站 375×667 均量得兩個站名 28.125px／900 字重、下車站 select 24px／800 字重、無橫向溢出、無 JS 例外；車票 OCR「鳥羽→松阪」及沿線選站「反町→横浜」兩條流程都顯示新大字區塊。截圖為 `jtr-big-stations-prod.png` 及 `jtr-big-stations-route-prod.png`。以上是 Chromium 模擬驗收，不是實際乘車保證。
+
+部署：Workers `japan-train-reminder-assets` 建立 version 7 `9f3fb8d8-96b8-4999-b4d2-03d9d4e864d0`（deployment `4f6601fa-e9d6-4645-880d-9558e7b2f383`，100%）。本次只上載 5 個改動資產（`/index.html`、`/index.txt`、`/404.html`、`_next/static/css/06e7a2fd2893d132.css`、`_next/static/chunks/app/page-9a1e1e507d4b9140.js`），其餘 70 個沿用 version 6；正式站全部 75 個資產 GET 200，5 個改動資產 MD5 與本機完全相同。回滾點 version 6 `797dd597-72c9-49d8-8c45-f7b9a8a7b879`（deployment `8e7b7d82-5a93-46ba-8bfc-866f9bb4ff32`）及 version 3 `e5ecebeb-e4f1-4e27-8578-8406899206cd`（原版 Leaflet）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 6 100%，Pages 不需重新部署。

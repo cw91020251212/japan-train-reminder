@@ -183,3 +183,15 @@ GitHub main 的功能提交為 `0b8d50c51c804534e90b2ab9e556bf86be4ec019`。Work
 正式 Workers 76/76 資產通過 HTTP、大小及 MD5 核對；Pages `/`、`/route-map/`、map-picker JS／CSS、map-data JS 均 200，HTML／JS／CSS 標記存在。正式站驗收：直接以 `fixedOrigin=横浜` 開啟會列出 5 條路線，預設京急本線 47 站，起站標示「横浜 上車」；點戸部後橙色選中、下一步啟用。主頁 iframe 流程為搜尋横浜→設為起站→切東横線 13 站→點反町→下一步，主頁顯示「上車站：横浜／落車站：反町」「東急電鉄 · 東横線」，原有「核對停站」流程保留。香港頁面及兩個車票檔案輸入仍在，console 無錯誤。以上是 Chromium 模擬驗收，不是實際乘車保證。
 
 回滾沿線面板要回滾 Workers 資產，而不是只回滾 Pages：把 `japan-train-reminder-assets` 的 deployment 指向 version 1 `1dd3fc2a-4841-4728-b272-29d993fc07b2` 100%，再逐檔核對舊版 75 個資產。Pages rollback 只會換代理版本，仍會代理到目前的 Workers version；若代理本身有問題，才使用 `6970cb55` 或重新部署完整 Direct Upload。不要把 Pages rollback 當成已還原靜態資產。
+
+## 2026-12-03 還原 Leaflet 地理地圖
+
+使用者明確拒絕示意圖（站點圓點重疊、放到最大仍難以揀站），要求還原本來的地理地圖；Jorudan 只作視覺參考，不再繼續示意圖方案。本輪把 `public/route-map/` 的 `index.html`、`map-picker.js`、`map-picker.css`、`map-data.js` 還原至 `38cec4bef3f6ec14282e592ce5622d4a239442ec` 的 Leaflet／OSM 版本，保留站名搜尋、直接點站、起站／落車站選擇及主頁 iframe 流程。刪除 `public/route-map/schematic-map.js`、`lib/schematic-map.test.ts` 及 `lib/map-data.test.ts` 內只測試已移除 `routes`／`routeStations` 的四個案例；轉車仍未實作，不要說成已完成。
+
+還原提交為 `cfc611d0f97d1e55fcd171bb6abd6559cfa3c306`。`npm test` 為 188 項（19 檔）全數通過，`JTR_EXPORT=1 npm run build` 成功，最終 `out/` 75 檔；`route-map/index.html`、`map-picker.js`、`map-picker.css`、`map-data.js` 的本機 MD5 與正式站完全相同。車票辨識依賴沒有改動，正式站 OCR 回歸以「鳥羽→松阪」車票相片實測，成功讀出上車站鳥羽及目的站松阪，沒有 JS 例外。
+
+Workers `japan-train-reminder-assets` 已部署 version 3 `e5ecebeb-e4f1-4e27-8578-8406899206cd`（deployment `da575758-55f9-4fac-aff9-3ca032cf84a4`，100%）。version 3 以完成資產 JWT 建立；API 回應的 `script_runtime.assets` 只顯示 `serve_directly: true`、`base_path: "/"`，沒有另行回顯 `html_handling`／`not_found_handling`，但 `/route-map/` 及尾斜線路由正常，實際使用預設 `auto-trailing-slash`。上一個示意圖 version 1 `1dd3fc2a-4841-4728-b272-29d993fc07b2` 及沿線面板 version 2 `92ddd32a-f8e6-4186-8898-362875ad6a8a` 均保留作回滾。Pages canonical 仍為 `513147b1-a030-442e-9fa7-aa009fcbe5e4`，`_worker.js` 代理未改；完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+正式站驗收：手機 375×667 直接開 `/route-map/` 有 24 個站點、6 張 OSM 圖磚及 Leaflet 容器，無 `#line-panel`；搜尋新宿可選中並啟用「選為落車站」。主頁 390×844 iframe 有 32 個站點、9 張圖磚；搜尋横浜→設為起站、反町→設為落車站後，主頁顯示「上車站：横浜／落車站：反町」「東急電鉄 · 東横線」及「下一步：核對這班車的停站」。桌面 900×768 有 65 個站點、15 張圖磚。以上為 Chromium 模擬驗收，不是實際乘車或定位保證。
+
+回滾原版地圖：把 Workers deployment 指回 version 1 `1dd3fc2a-4841-4728-b272-29d993fc07b2` 100%，再逐檔核對 75 個舊資產；Pages rollback 只換代理，不會換 Workers 資產。

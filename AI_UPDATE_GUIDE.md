@@ -225,3 +225,15 @@ CSS：`.journey-stations` 為三欄 grid、淺綠底框；`.journey-station-labe
 驗收：`npm test` 192 項（19 檔）全過、`npx tsc --noEmit` 無錯、`JTR_EXPORT=1 npm run build` 成功，`out/` 75 檔。本地及正式站 375×667 均量得兩個站名 28.125px／900 字重、下車站 select 24px／800 字重、無橫向溢出、無 JS 例外；車票 OCR「鳥羽→松阪」及沿線選站「反町→横浜」兩條流程都顯示新大字區塊。截圖為 `jtr-big-stations-prod.png` 及 `jtr-big-stations-route-prod.png`。以上是 Chromium 模擬驗收，不是實際乘車保證。
 
 部署：Workers `japan-train-reminder-assets` 建立 version 7 `9f3fb8d8-96b8-4999-b4d2-03d9d4e864d0`（deployment `4f6601fa-e9d6-4645-880d-9558e7b2f383`，100%）。本次只上載 5 個改動資產（`/index.html`、`/index.txt`、`/404.html`、`_next/static/css/06e7a2fd2893d132.css`、`_next/static/chunks/app/page-9a1e1e507d4b9140.js`），其餘 70 個沿用 version 6；正式站全部 75 個資產 GET 200，5 個改動資產 MD5 與本機完全相同。回滾點 version 6 `797dd597-72c9-49d8-8c45-f7b9a8a7b879`（deployment `8e7b7d82-5a93-46ba-8bfc-866f9bb4ff32`）及 version 3 `e5ecebeb-e4f1-4e27-8578-8406899206cd`（原版 Leaflet）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 6 100%，Pages 不需重新部署。
+
+## 2026-12-04 香港行程圓點時間軸及全部分段
+
+使用者提供三張截圖：香港手動點站目前是普通橫線車站列；希望改成中間參考圖的圓點＋連接線時間軸；同時指出行程頁只顯示「第 1/3 段」，其他 2/3、3/3 看不到，應該可以逐段查看以核對路線。本輪只改香港行程顯示，不改 `planHkRoute` 的選路邏輯、港鐵站序、提醒觸發或日本功能。
+
+`components/HkTripApp.tsx` 新增 `viewLeg` 狀態。行程開始時設為目前段；每次轉段時同步設為新一段；重設時歸零。行程頁上方以 `.hk-leg-switcher` 顯示全部分段按鈕（例如 `1/3`、`2/3`、`3/3`），每個按鈕顯示段數、路線名及「現在」或「往目的地」。按下非目前段只會進入唯讀預覽，顯示該段完整車站、上車站及轉車／目的地，不會改動 `legIndex`、`stationIndex` 或提醒狀態；預覽橫幅提供「返回目前路段」。目前段仍保留原本的「到達」按鈕、現在站、剩餘站數、前 2 站及轉車提示。
+
+車站列改為 `.hk-trip-stops` 圓點時間軸：每行三欄（軌道、站名、狀態／按鈕），`.hk-stop-track::before` 畫 4px 垂直連接線，首尾行只畫到圓點中心；`.hk-stop-dot` 直徑 24px。現在站為實心綠色加淺綠光環，已過站為實心灰，未到站為白底灰邊；預覽段的上車及終點為實心深藍。狀態文字及「到達」按鈕保留在右側，窄屏不橫向溢出。分段按鈕在 320px 闊時每粒約 93.9px，仍可讀。
+
+驗收：`npm test` 192 項（19 檔）、`npx tsc --noEmit`、`JTR_EXPORT=1 npm run build` 全過，`out/` 75 檔。本地及正式站以港島綫北角→屯馬綫屯門（3 段：港島綫→東鐵綫（羅湖）→屯馬綫）實測：三個分段按鈕全部出現；1/3 目前段有 6 個圓點及 1 個「到達」；按 2/3 顯示金鐘→會展→紅磡預覽、0 個「到達」；按 3/3 顯示 12 站；返回目前段後「到達」恢復；行到金鐘轉段後自動切到 2/3，按鈕及時間軸同步。320、375、393 闊均無橫向溢出、無 JS 例外。日本車票相片「鳥羽→松阪」回歸仍讀出上車站鳥羽／落車站松阪，站名 28.125px／900 字重、下車站 select 24px，沒有受影響。
+
+部署：Workers `japan-train-reminder-assets` 建立 version 8 `dfc36631-022d-4275-8c9c-4bbc2ed3c7e2`（deployment `b8f6a607-e7b2-4e6f-8abe-bbb5437ecce7`，100%）。本次只上載 5 個改動資產（`/index.html`、`/index.txt`、`/404.html`、`_next/static/css/5f3cbabf2408dd8d.css`、`_next/static/chunks/app/page-588045db2add19be.js`），其餘 70 個沿用 version 7；正式站 75 個資產全部 GET 200，5 個改動資產 MD5 與本機完全相同。回滾點 version 7 `9f3fb8d8-96b8-4999-b4d2-03d9d4e864d0`（deployment `4f6601fa-e9d6-4645-880d-9558e7b2f383`，大字站名）及 version 6 `797dd597-72c9-49d8-8c45-f7b9a8a7b879`（沿線選站）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 7 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車或轉乘可行性保證。

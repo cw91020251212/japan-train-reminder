@@ -70,6 +70,7 @@ export default function HkTripApp() {
   const [destinationPick, setDestinationPick] = useState<Pick | null>(null);
   const [active, setActive] = useState(false);
   const [legIndex, setLegIndex] = useState(0);
+  const [viewLeg, setViewLeg] = useState(0);
   const [stationIndex, setStationIndex] = useState(0);
   const [message, setMessage] = useState("");
   const [finished, setFinished] = useState(false);
@@ -80,6 +81,8 @@ export default function HkTripApp() {
   const destination = destinationPick?.index !== null && destinationPick ? getHkStop(destinationPick.lineId, destinationPick.index) : null;
   const legs = useMemo(() => from && destination ? planHkRoute(from, destination) : null, [from, destination]);
   const currentLeg = active && legs ? legs[legIndex] : null;
+  const viewedLeg = active && legs ? legs[viewLeg] : null;
+  const viewingCurrent = Boolean(viewedLeg && viewLeg === legIndex);
   const currentStop = currentLeg?.stops[stationIndex] ?? null;
   const awaitingTransfer = Boolean(currentLeg?.role === "transfer" && stationIndex === currentLeg.stops.length - 1);
   const twoAhead = Boolean(currentLeg && currentLeg.stops.length - 1 - stationIndex >= LEAD);
@@ -89,6 +92,7 @@ export default function HkTripApp() {
     setDestinationPick(null);
     setActive(false);
     setLegIndex(0);
+    setViewLeg(0);
     setStationIndex(0);
     setMessage("");
     setFinished(false);
@@ -103,6 +107,7 @@ export default function HkTripApp() {
     setActive(true);
     setFinished(false);
     setLegIndex(initialLeg);
+    setViewLeg(initialLeg);
     setStationIndex(0);
     setMessage("行程開始。每到一站，點下一站繼續。請保持畫面在前景。");
     alertedLegs.current.clear();
@@ -146,6 +151,7 @@ export default function HkTripApp() {
         return;
       }
       setLegIndex(nextLegIndex);
+      setViewLeg(nextLegIndex);
       setStationIndex(0);
       const transferMessage = `已到${transferName}。請轉乘${nextLeg.line.name}，然後繼續逐站點站。`;
       setMessage(transferMessage);
@@ -166,7 +172,6 @@ export default function HkTripApp() {
     }
   }
 
-  const currentLine = currentLeg?.line;
   const activeStations = currentLeg?.stops ?? [];
   const sameStation = Boolean(from && destination && from.name === destination.name);
   const noRoute = Boolean(from && destination && !legs);
@@ -205,26 +210,61 @@ export default function HkTripApp() {
         <p className="note tight">港鐵沒有列車位置。行程不使用定位；提醒只會在畫面開啟且位於前景時發出。</p>
       </section>}
 
-      {active && currentLeg && currentLine && <section className="ride hk-ride" aria-live="polite">
+      {active && legs && viewedLeg && <section className="ride hk-ride" aria-live="polite">
         <div className="ride-toolbar">
-          <strong>行程進行中 · 第 {legIndex + 1}/{legs?.length} 段</strong>
+          <div className="ride-toolbar-copy">
+            <strong>行程進行中</strong>
+            <span>現在：第 {legIndex + 1}/{legs.length} 段</span>
+          </div>
           <button type="button" className="ride-reset" onClick={() => { setActive(false); setMessage("行程已停止。"); }}>停止</button>
         </div>
-        <p className="ride-kicker">{currentLeg.role === "transfer" ? "下一個轉車站" : "目的站"}</p>
-        <p className="ride-next">{currentLeg.stops.at(-1)?.name}</p>
-        <p className="ride-remain">目前：{currentStop?.name ?? "—"}　·　剩餘 {Math.max(0, currentLeg.stops.length - 1 - stationIndex)} 站</p>
-        <p className="ride-source">乘搭 {currentLine.name}。每到一站，點下方下一站。</p>
-        {!twoAhead && !awaitingTransfer && <p className="ride-alert">這段不足 2 站，不能在目標前兩站提醒。</p>}
-        {message && <p className="hk-message" role="status">{message}</p>}
-        <ol className="hk-trip-stops">
-          {activeStations.map((stop, index) => <li key={`${stop.id}-${index}`} className={index === stationIndex ? "here" : index < stationIndex ? "passed" : ""}>
-            <span>{stop.name}</span>
-            <span>
-              {index === stationIndex ? <strong>現在</strong> : index === activeStations.length - 1 ? <strong>{currentLeg.role === "transfer" ? "轉車" : "目的地"}</strong> : index === activeStations.length - 1 - LEAD ? <strong>前 2 站</strong> : null}
-              {index === stationIndex + 1 && <> <button type="button" onClick={() => advance(index)}>到達</button></>}
-            </span>
-          </li>)}
-        </ol>
+
+        <div className="hk-leg-switcher" role="group" aria-label="行程分段">
+          {legs.map((leg, index) => {
+            const endName = leg.stops.at(-1)?.name ?? "";
+            return <button type="button" key={`${leg.line.id}-${index}`} className={index === viewLeg ? "active" : ""} aria-pressed={index === viewLeg} aria-label={`第 ${index + 1} 段，共 ${legs.length} 段，${leg.line.name}，往${endName}`} onClick={() => setViewLeg(index)}>
+              <strong>{index + 1}/{legs.length}</strong>
+              <span>{leg.line.name}</span>
+              <em>{index === legIndex ? "現在" : `往 ${endName}`}</em>
+            </button>;
+          })}
+        </div>
+
+        {!viewingCurrent && <div className="hk-preview-note" role="status">
+          <p>預覽第 {viewLeg + 1}/{legs.length} 段；目前行程仍在第 {legIndex + 1}/{legs.length} 段，進度未受影響。</p>
+          <button type="button" onClick={() => setViewLeg(legIndex)}>返回目前路段</button>
+        </div>}
+
+        {viewingCurrent && currentLeg ? <>
+          <p className="ride-kicker">{currentLeg.role === "transfer" ? "下一個轉車站" : "目的站"}</p>
+          <p className="ride-next">{currentLeg.stops.at(-1)?.name}</p>
+          <p className="ride-remain">目前：{currentStop?.name ?? "—"}　·　剩餘 {Math.max(0, currentLeg.stops.length - 1 - stationIndex)} 站</p>
+          <p className="ride-source">乘搭 {currentLeg.line.name}。每到一站，點下方下一站。</p>
+          {!twoAhead && !awaitingTransfer && <p className="ride-alert">這段不足 2 站，不能在目標前兩站提醒。</p>}
+          {message && <p className="hk-message" role="status">{message}</p>}
+          <ol className="hk-trip-stops">
+            {activeStations.map((stop, index) => <li key={`${stop.id}-${index}`} className={index === stationIndex ? "here" : index < stationIndex ? "passed" : ""} aria-current={index === stationIndex ? "step" : undefined}>
+              <span className="hk-stop-track" aria-hidden="true"><span className="hk-stop-dot" /></span>
+              <span className="hk-stop-name">{stop.name}</span>
+              <span className="hk-stop-meta">
+                {index === stationIndex ? <strong>現在</strong> : index === activeStations.length - 1 ? <strong>{currentLeg.role === "transfer" ? "轉車" : "目的地"}</strong> : index === activeStations.length - 1 - LEAD ? <strong>前 2 站</strong> : null}
+                {index === stationIndex + 1 && <button type="button" onClick={() => advance(index)}>到達</button>}
+              </span>
+            </li>)}
+          </ol>
+        </> : <>
+          <p className="ride-kicker">第 {viewLeg + 1}/{legs.length} 段 · 預覽</p>
+          <p className="ride-next">{viewedLeg.stops.at(-1)?.name}</p>
+          <p className="ride-remain">{viewedLeg.stops[0]?.name} → {viewedLeg.stops.at(-1)?.name}　·　共 {viewedLeg.stops.length} 站</p>
+          <p className="ride-source">乘搭 {viewedLeg.line.name}。以下是整段車站，不會改動目前行程。</p>
+          <ol className="hk-trip-stops hk-preview-stops">
+            {viewedLeg.stops.map((stop, index) => <li key={`${stop.id}-${index}`} className={index === 0 ? "start" : index === viewedLeg.stops.length - 1 ? "end" : ""}>
+              <span className="hk-stop-track" aria-hidden="true"><span className="hk-stop-dot" /></span>
+              <span className="hk-stop-name">{stop.name}</span>
+              <span className="hk-stop-meta">{index === 0 ? <strong>上車</strong> : index === viewedLeg.stops.length - 1 ? <strong>{viewedLeg.role === "transfer" ? "轉車" : "目的地"}</strong> : null}</span>
+            </li>)}
+          </ol>
+        </>}
       </section>}
 
       {finished && <section className="panel hk-finished" role="status">

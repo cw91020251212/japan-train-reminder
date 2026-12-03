@@ -117,7 +117,9 @@ $('show-tracks').addEventListener('change', () => map && map.setTracksVisible($(
 $('region-select').addEventListener('change', () => {
   if (!map) return;
   map.setRegion($('region-select').value);
+  if (picked && !inRegion(picked, map.region)) picked = null;
   map.setSelection({ origin, picked });
+  updateSelection();
   status('已切換到' + $('region-select').selectedOptions[0].textContent + '；點站名或圓點揀站。');
 });
 $('zoom-in').addEventListener('click', () => map && map.zoomBy(1.45));

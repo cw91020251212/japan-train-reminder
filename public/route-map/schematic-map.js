@@ -552,7 +552,7 @@ export class SchematicMap {
     const { cx, cy, scale } = this.view;
     const ratio = this.getZoomRatio();
     const font = clamp(12, 10, 14);
-    const overviewLimit = this.region.id === 'HOK' || this.region.id === 'KYU' ? 45 : 60;
+    const overviewLimit = this.region.id === 'HOK' || this.region.id === 'KYU' ? 20 : 28;
     const limit = ratio >= 6 ? 900 : ratio >= 3 ? 520 : ratio >= 1.8 ? 300 : overviewLimit;
     this.context.font = `600 ${font}px "Noto Sans TC", "Noto Sans JP", sans-serif`;
     const candidates = [];

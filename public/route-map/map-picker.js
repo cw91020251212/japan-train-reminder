@@ -1,4 +1,4 @@
-import { buildMapData, searchMapPoints, findMapPoint, distanceMeters } from './map-data.js';
+import { buildMapData, searchMapPoints, findMapPoint, distanceMeters, routeStations } from './map-data.js';
 import { SchematicMap, REGIONS } from './schematic-map.js';
 
 const params = new URLSearchParams(location.search);
@@ -17,6 +17,8 @@ let needsOriginConfirmation = false;
 let originConfirmed = false;
 let locating = false;
 let cityAnchors = [];
+let originRoutes = [];
+let activeRoute = null;
 
 function inRegion(point, region) {
   return point.lat >= region.minLat && point.lat <= region.maxLat
@@ -25,6 +27,88 @@ function inRegion(point, region) {
 
 function regionFor(point) {
   return REGIONS.find((region) => inRegion(point, region)) || null;
+}
+
+function routeLabel(route) {
+  return [route?.company, route?.line].filter(Boolean).join(' · ') || '這條路線';
+}
+
+function routesAt(point) {
+  if (!point || !data) return [];
+  return (data.routesByPoint.get(point.id) || []).filter((route) => route.pointIds.length > 1);
+}
+
+function syncLinePanelSelection() {
+  for (const button of $('line-stations').querySelectorAll('button[data-point-id]')) {
+    const selected = !!picked && picked.id === button.dataset.pointId;
+    button.classList.toggle('picked', selected);
+    button.setAttribute('aria-selected', selected ? 'true' : 'false');
+  }
+}
+
+function renderLinePanel() {
+  const panel = $('line-panel');
+  if (!origin || selectingOrigin || !data) {
+    panel.hidden = true;
+    originRoutes = [];
+    activeRoute = null;
+    return;
+  }
+
+  originRoutes = routesAt(origin).slice().sort((a, b) =>
+    b.pointIds.length - a.pointIds.length || routeLabel(a).localeCompare(routeLabel(b), 'ja'));
+  if (!originRoutes.length) {
+    panel.hidden = true;
+    activeRoute = null;
+    return;
+  }
+  if (!activeRoute || !originRoutes.some((route) => route.id === activeRoute.id)) {
+    activeRoute = (picked && originRoutes.find((route) => route.pointIds.includes(picked.id))) || originRoutes[0];
+  }
+  panel.hidden = false;
+
+  const chooser = $('line-chooser');
+  chooser.replaceChildren();
+  for (const route of originRoutes) {
+    const option = document.createElement('option');
+    option.value = route.id;
+    option.textContent = routeLabel(route);
+    chooser.append(option);
+  }
+  chooser.hidden = originRoutes.length < 2;
+  chooser.value = activeRoute.id;
+
+  const stations = routeStations(data.points, activeRoute);
+  const first = stations[0];
+  const last = stations[stations.length - 1];
+  $('line-panel-hint').textContent = `${routeLabel(activeRoute)} · ${first?.name || ''} ⇄ ${last?.name || ''}；點站名後按「下一步」`;
+
+  const list = $('line-stations');
+  list.replaceChildren();
+  for (const point of stations) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.dataset.pointId = point.id;
+    button.setAttribute('role', 'option');
+    button.textContent = point.name;
+    if (point.id === origin.id) {
+      button.classList.add('origin');
+      button.disabled = true;
+      button.setAttribute('aria-label', `${point.name}，上車站`);
+    } else {
+      button.setAttribute('aria-label', `選 ${point.name} 為落車站`);
+      button.addEventListener('click', () => {
+        selectPoint(point, true);
+        status(`已選「${point.name}」為落車站；按「下一步」返回設定提醒。`);
+      });
+    }
+    list.append(button);
+  }
+  syncLinePanelSelection();
+  requestAnimationFrame(() => {
+    const current = list.querySelector('.picked') || list.querySelector('.origin');
+    if (current) list.scrollLeft = Math.max(0, current.offsetLeft - (list.clientWidth - current.offsetWidth) / 2);
+  });
 }
 
 function focusPoint(point, zoom = 2.6) {
@@ -60,6 +144,7 @@ function updateSelection() {
     : needsOriginConfirmation && !originConfirmed ? '先點票面起站地點，再按「確認這個起站」。'
     : origin && picked?.id === origin.id ? '這是上車站，請另選落車站。' : '按「下一步」確認落車站，返回設定提醒。';
   $('origin-view').hidden = !origin;
+  syncLinePanelSelection();
 }
 
 function selectPoint(point, move = true) {
@@ -122,6 +207,16 @@ $('region-select').addEventListener('change', () => {
   updateSelection();
   status('已切換到' + $('region-select').selectedOptions[0].textContent + '；點站名或圓點揀站。');
 });
+$('line-chooser').addEventListener('change', () => {
+  const route = originRoutes.find((candidate) => candidate.id === $('line-chooser').value);
+  if (!route) return;
+  activeRoute = route;
+  picked = null;
+  map.setSelection({ origin, picked });
+  updateSelection();
+  renderLinePanel();
+  status(`已切換到${routeLabel(route)}；點沿線車站做落車站。`);
+});
 $('zoom-in').addEventListener('click', () => map && map.zoomBy(1.45));
 $('zoom-out').addEventListener('click', () => map && map.zoomBy(1 / 1.45));
 $('zoom-fit').addEventListener('click', () => map && map.fit());
@@ -136,9 +231,13 @@ $('pick-origin').addEventListener('click', () => {
   origin = picked;
   originConfirmed = !!fixedOriginName;
   picked = null;
+  activeRoute = null;
   map.setSelection({ origin, picked });
   updateSelection();
-  status('起站已選好，再點你要落車的站。');
+  renderLinePanel();
+  status(activeRoute
+    ? `起站已選好；已列出${routeLabel(activeRoute)}沿線車站，點一個做落車站，或直接在地圖點。`
+    : '起站已選好，但找不到這條路線的站序；請直接在地圖或搜尋揀落車站。');
 });
 
 $('pick-destination').addEventListener('click', () => {
@@ -215,6 +314,7 @@ async function init() {
   $('station-search').disabled = false;
   map.setSelection({ origin, picked });
   updateSelection();
+  renderLinePanel();
   if (needsOriginConfirmation && !originConfirmed) {
     status(`車票起站「${fixedOriginName}」有同名地點，先點圖上正確的起站並確認，再選落車站。`);
     $('station-search').value = fixedOriginName;

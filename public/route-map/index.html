@@ -43,6 +43,15 @@
   </header>
   <main id="map" aria-label="可拖動及縮放的日本鐵路路線示意圖"></main>
   <footer class="selection">
+    <section id="line-panel" class="line-panel" aria-label="起點沿線落車站" hidden>
+      <div class="line-panel-head">
+        <strong>沿線落車站</strong>
+        <label class="sr-only" for="line-chooser">選擇路線</label>
+        <select id="line-chooser" hidden></select>
+      </div>
+      <p id="line-panel-hint"></p>
+      <div id="line-stations" class="line-stations" role="listbox" aria-label="起點所在路線的車站"></div>
+    </section>
     <p id="origin-label" hidden></p>
     <strong id="selected-name" aria-live="polite">點圖上的車站</strong>
     <p id="selection-next" role="status" hidden></p>

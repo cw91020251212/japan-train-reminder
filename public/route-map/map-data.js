@@ -8,6 +8,7 @@
  * @typedef {{id: string, name: string, pathId: string|null, lineIndex: number|null, company?: string, line?: string, grade?: string, reason?: string, rideable?: boolean}} CatalogRow
  * @typedef {{id: string, name: string, lat: number, lng: number, ids: string[]}} MapPoint
  * @typedef {{id: string, latlngs: number[][]}} MapTrack
+ * @typedef {{id: string, company?: string, line?: string, pointIds: string[]}} MapRoute
  */
 
 const EARTH_RADIUS_M = 6371000;
@@ -47,7 +48,7 @@ export function distanceMeters(a, b) {
  *
  * @param {RailwayLine[]} lines
  * @param {CatalogRow[]} catalog
- * @returns {{points: MapPoint[], tracks: MapTrack[]}}
+ * @returns {{points: MapPoint[], tracks: MapTrack[], routes: MapRoute[], routesByPoint: Map<string, MapRoute[]>}}
  */
 export function buildMapData(lines, catalog) {
   /** @type {Map<string, Map<number, CatalogRow[]>>} */
@@ -68,6 +69,10 @@ export function buildMapData(lines, catalog) {
   const points = [];
   /** @type {MapTrack[]} */
   const tracks = [];
+  /** @type {MapRoute[]} */
+  const routes = [];
+  /** @type {Map<string, MapRoute[]>} */
+  const routesByPoint = new Map();
   /** @type {Map<string, {point: MapPoint, members: Coordinate[]}[]>} */
   const groupsByName = new Map();
   for (const line of lines) {
@@ -82,6 +87,9 @@ export function buildMapData(lines, catalog) {
 
     const indexes = identities.get(line.id);
     if (!indexes || !Array.isArray(line.stations)) continue;
+    /** @type {string[]} */
+    const routePointIds = [];
+    const routePointIdSet = new Set();
     line.stations.forEach((station, lineIndex) => {
       if (!validCoordinate(station)) return;
       for (const row of indexes.get(lineIndex) || []) {
@@ -92,15 +100,42 @@ export function buildMapData(lines, catalog) {
         if (group) {
           if (!group.point.ids.includes(row.id)) group.point.ids.push(row.id);
           group.members.push({ lat: station.lat, lng: station.lng });
+          if (!routePointIdSet.has(group.point.id)) {
+            routePointIdSet.add(group.point.id);
+            routePointIds.push(group.point.id);
+          }
         } else {
           const point = { id: row.id, name: row.name, lat: station.lat, lng: station.lng, ids: [row.id] };
           points.push(point);
           groups.push({ point, members: [{ lat: station.lat, lng: station.lng }] });
+          routePointIdSet.add(point.id);
+          routePointIds.push(point.id);
         }
       }
     });
+    if (routePointIds.length > 0) {
+      const route = { id: line.id, company: line.company, line: line.line, pointIds: routePointIds };
+      routes.push(route);
+      for (const pointId of routePointIds) {
+        const atPoint = routesByPoint.get(pointId);
+        if (atPoint) atPoint.push(route);
+        else routesByPoint.set(pointId, [route]);
+      }
+    }
   }
-  return { points, tracks };
+  return { points, tracks, routes, routesByPoint };
+}
+
+/**
+ * Return a route's station points in the original line order, skipping ids
+ * that are not present in the supplied point list.
+ * @param {MapPoint[]} points
+ * @param {MapRoute} route
+ * @returns {MapPoint[]}
+ */
+export function routeStations(points, route) {
+  const byId = new Map(points.map((point) => [point.id, point]));
+  return (route?.pointIds || []).map((id) => byId.get(id)).filter(Boolean);
 }
 
 /**

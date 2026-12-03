@@ -155,3 +155,15 @@ JTR_EXPORT=1 npm run build
 GitHub `main` 的應用程式提交為 `4997b05d40edefcbe60b67136974abd490da28da`。部署前確認 `origin/main` 與該提交一致，正式 canonical 仍為舊版 `a051a936-3fa1-421d-a530-321da6e8d427`。Preview `547feb1a-124b-4115-8fd2-041d9bdcf1bf` 驗收後，以相同完整 manifest 發布 production `6970cb55-37c2-46ba-b524-63d70c31984b`（production/main/deploy success）；canonical 已指向新版本，網址為 <https://6970cb55.japan-train-reminder.pages.dev>，正式 alias 為 <https://japan-train-reminder.pages.dev/>。上一個 production `a051a936-3fa1-421d-a530-321da6e8d427` 保留作回滾目標。
 
 Production 完整 74/74 資產通過 HTTP、完整內容 hash（MD5／SHA-256）及適用 MIME 核對；沒有缺檔。正式 Chromium E2E 讀取原品川→静岡 KODAMA 663 車票，先在停站未核對時按開始並確認有可見回饋、GPS 呼叫數仍為 0；使用者明確確認後才建立 watch。模擬定位在三島只發一次提醒及三次蜂鳴呼叫，接續新富士、静岡，到站後清 watch；零 JS 例外、零 app POST。Production 地圖／手機流程共檢查九種直橫視口，確認地圖選站後下一步、確認及關閉操作仍在畫面內。拒絕定位、watch 同步 throw、首定位逾時與手動接續的瀏覽器 stub 分支在本輪驗收副本測過；production 特定 E2E 重點覆蓋未核對回饋、明確開始、提醒及停止。unsupported geolocation 未在實際瀏覽器 stub 流程單獨驗證。上述都是 Chromium 和模擬 API 驗收，不等於實際手機 OS 定位或實乘保證。
+
+
+## 2026-12-03 起：Pages 單檔代理至 Workers 靜態資產
+
+Cloudflare Pages Direct Upload 在本專案出現已知回歸：preview 只含 `index.html` 的單檔 manifest 可正常載入，但同一專案的新多檔 manifest（7 檔、2 檔、8 檔及 array 格式）雖然 API 回報 deploy success，所有路徑（包括 `/` 及 `/index.html`）均回 404。`check-missing` 證實 75 個 hash 全部存在；社群有相同報告，暫時沒有官方修復。為避免再依賴多檔 Pages manifest，現時正式架構改為：
+
+1. Next 靜態輸出 `out/` 全量上傳至 Workers 靜態資產 Worker `japan-train-reminder-assets`（workers.dev 子網域 `buspulse-hk`）。此 Worker 沒有自訂程式，只使用 Cloudflare 靜態資產；`html_handling` 為 `auto-trailing-slash`，`not_found_handling` 為 `404-page`。
+2. Pages 專案只部署一個 advanced-mode Worker，檔案在 `public/_worker.js`，Next 匯出時會複製到 `out/_worker.js`。它把所有 GET／HEAD 請求反向代理到 `https://japan-train-reminder-assets.buspulse-hk.workers.dev`，保留 pages.dev 網址；其他方法回 405。
+3. Pages 部署 API 需要 `_worker.bundle` multipart 欄位，內容本身是另一個 multipart FormData（`metadata` JSON 加 `worker.js` 模組），不是把 `_worker.js` 當普通資產上傳。只上傳 `_worker.js` 資產的 deployment 會顯示 `uses_functions:false`，所有路徑 404。`manifest` 應為空物件 `{}`，因為 `_worker.js` 已由 bundle 提供。
+4. 部署後必須確認 deployment 的 `uses_functions` 為 `true`，並對 preview 逐項核對 `out/` 的 75 個資產 HTTP／MD5；首頁第一次載入可能因大型 JS chunk 冷啟動失敗而未能水合，應 reload 後確認 `__reactFiber` 已掛上再驗收，不能把靜態 HTML 可見當成完成。
+
+回滾：Pages 上一個完整正式部署 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留；如代理版本有問題，可用 Pages rollback API 或重新部署該版本。Workers 資產 Worker 可獨立回滾／更新，不影響 Pages 部署記錄。所有測試部署（`aa860ecd`、`97b863be`、`7dce760c` 及較早的 404 測試）驗收後可刪除，但不要刪 `6970cb55` 及最終 production deployment。

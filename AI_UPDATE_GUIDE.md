@@ -206,8 +206,10 @@ Workers `japan-train-reminder-assets` 已部署 version 3 `e5ecebeb-e4f1-4e27-85
 
 沿線面板與搜尋結果分組為「沿線：公司 · 路線（N 站）」及「其他路線車站（可能要轉乘）」。這只是名稱搜尋分類，不代表已驗證直達、停站或轉乘；不要把其他路線結果當成可行車程。`lib/map-data.test.ts` 補回 4 個站序／共站測試。
 
-驗收：`npm test` 192 項（19 檔）、`npx tsc --noEmit`、`JTR_EXPORT=1 npm run build` 全部通過，`out/` 75 檔。正式站 75/75 資產 HTTP／大小／MD5 通過。手機 375×667：主頁按「沿線揀站」→搜尋反町→設為起站→東横線 13 站清單→選横浜→確認，主頁顯示「上車站：反町／落車站：横浜」「東急電鉄 · 東横線」；未設起站時確認掣 disabled，設站後未選落車站仍 disabled，選站後才啟用。獨立 `/route-map/` 以横浜為起點顯示 5 條線，預設京急本線 47 站，切東横線後可選反町；桌面 900×768 正常；無起點搜尋新宿仍有 3 個結果。車票 OCR 以「鳥羽→松阪」相片回歸成功，車票面板原有的「選擇下車站」有限選項保留；鳥羽 fixedOrigin 地圖會顯示該站路線清單，但松阪不在鳥羽線同一條原始路線，仍需使用其他路線或轉乘，這是未實作轉車的限制。唯一 console 404 為 `/favicon.ico`，不是應用資產。
+驗收：`npm test` 192 項（19 檔）、`npx tsc --noEmit`、`JTR_EXPORT=1 npm run build` 全部通過，`out/` 75 檔。正式站 v5 全量 75/75 資產 HTTP／大小／MD5 通過；v6 四個改動資產（`index.html`、`404.html`、`index.txt`、`route-map/map-picker.js`）MD5 全部通過，全部 75 個資產 HEAD 200 且 Content-Length 相符；其餘資產 hash 未改，沿用 v5 全量結果。手機 375×667：主頁按「沿線揀站」→搜尋反町→設為起站→東横線 13 站清單→選横浜→確認，主頁顯示「上車站：反町／落車站：横浜」「東急電鉄 · 東横線」；未設起站時確認掣 disabled，設站後未選落車站仍 disabled，選站後才啟用。獨立 `/route-map/` 以横浜為起點顯示 5 條線，預設京急本線 47 站，切東横線後可選反町；桌面 900×768 正常；無起點搜尋新宿仍有 3 個結果。車票 OCR 以「鳥羽→松阪」相片回歸成功，車票面板原有的「選擇下車站」有限選項保留；鳥羽 fixedOrigin 地圖會顯示該站路線清單，但松阪不在鳥羽線同一條原始路線，仍需使用其他路線或轉乘，這是未實作轉車的限制。唯一 console 404 為 `/favicon.ico`，不是應用資產。
 
 部署：Workers `japan-train-reminder-assets` 依序建立 version 4 `6c752366-3a63-4c69-aef1-dfd97675f75c`（deployment `5a351f57-5b53-47f0-8c1f-28e05928e9d9`）、version 5 `05c40218-f08d-4e61-ad31-b933479e5191`（deployment `3e1486b6-cb78-46db-af4f-433ef8958f16`）、最終 version 6 `797dd597-72c9-49d8-8c45-f7b9a8a7b879`（deployment `8e7b7d82-5a93-46ba-8bfc-866f9bb4ff32`，100%）。version 6 加入起點模式確認掣 guard。回滾點 version 3 `e5ecebeb-e4f1-4e27-8578-8406899206cd`（原版 Leaflet，deployment `da575758-55f9-4fac-aff9-3ca032cf84a4`）仍保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾沿線面板應把 Workers deployment 指回 version 3 100%，Pages rollback 只換代理，不會換 Workers 資產。
 
 以上是 Chromium 手機／桌面視口、模擬點擊及本地資產核對，不是實際乘車、背景定位或全日本轉乘保證。
+
+GitHub main 的應用程式提交為 `a9b7f9a`（`Add along-line destination picker and main entry`），已推送至 `origin/main`；本文件其後只補驗收描述，不需要重新部署。

@@ -680,7 +680,10 @@ button:focus-visible, input:focus-visible, .ack:focus-within {
 .ocr-progress span { min-width: 3rem; font-variant-numeric: tabular-nums; }
 
 /* Same-page map keeps OCR and reminder state in React, without a navigation round-trip. */
-.map-launcher { width: 100%; min-height: 2.8rem; margin-top: 0.7rem; border: 1px solid #719b8c; border-radius: 14px; background: #e5f2eb; color: #155d4b; font-size: 1rem; font-weight: 800; }
+.map-actions { display: grid; grid-template-columns: 1.1fr 1fr; gap: 0.5rem; margin-top: 0.7rem; }
+.map-launcher { width: 100%; min-height: 2.8rem; border: 1px solid #719b8c; border-radius: 14px; background: #e5f2eb; color: #155d4b; font-size: 1rem; font-weight: 800; }
+.map-launcher.secondary { border-color: #b7cfc4; background: #f7fbf9; color: #2f5d50; }
+.map-actions-note { margin: 0.45rem 0 0; color: #d8e9df; font-size: 0.82rem; line-height: 1.4; }
 .station-map-dialog { padding: 0; border: 1px solid #9bb8ab; border-radius: 18px; width: min(960px, calc(100vw - 16px)); max-width: none; height: min(900px, calc(100dvh - 16px)); max-height: none; background: #f8fbf9; color: #173c38; overflow: hidden; }
 .station-map-dialog[open] { display: flex; flex-direction: column; }
 .station-map-dialog::backdrop { background: #10251dcc; }

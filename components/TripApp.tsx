@@ -1045,7 +1045,11 @@ export default function TripApp() {
           <button className="secondary" type="button" disabled={ocrBusy} onClick={() => fileRef.current?.click()}>選相片</button>
           {ocrBusy && <button className="stop" type="button" onClick={() => ocrAbortRef.current?.abort()}>取消辨識</button>}
         </div>
-        <button className="map-launcher" data-map-open="on" type="button" disabled={ocrBusy} onClick={() => openMap()}>在地圖揀站</button>
+        <div className="map-actions">
+          <button className="map-launcher" data-line-picker-open="on" type="button" disabled={ocrBusy} onClick={() => openMap("origin")}>沿線揀站</button>
+          <button className="map-launcher secondary" data-map-open="on" type="button" disabled={ocrBusy} onClick={() => openMap()}>地圖自由揀站</button>
+        </div>
+        <p className="map-actions-note">沿線揀站：先揀上車站，再從該線車站清單揀落車站。</p>
         <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(event) => void onPhoto(event.target.files?.[0])} />
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event.target.files?.[0])} />
         {ocrNote && <p className="note ocr-status" role="status" aria-live="polite">{ocrNote}</p>}

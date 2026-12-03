@@ -195,3 +195,19 @@ Workers `japan-train-reminder-assets` 已部署 version 3 `e5ecebeb-e4f1-4e27-85
 正式站驗收：手機 375×667 直接開 `/route-map/` 有 24 個站點、6 張 OSM 圖磚及 Leaflet 容器，無 `#line-panel`；搜尋新宿可選中並啟用「選為落車站」。主頁 390×844 iframe 有 32 個站點、9 張圖磚；搜尋横浜→設為起站、反町→設為落車站後，主頁顯示「上車站：横浜／落車站：反町」「東急電鉄 · 東横線」及「下一步：核對這班車的停站」。桌面 900×768 有 65 個站點、15 張圖磚。以上為 Chromium 模擬驗收，不是實際乘車或定位保證。
 
 回滾原版地圖：把 Workers deployment 指回 version 1 `1dd3fc2a-4841-4728-b272-29d993fc07b2` 100%，再逐檔核對 75 個舊資產；Pages rollback 只換代理，不會換 Workers 資產。
+
+## 2026-12-04 起點後沿線選站（加回）及主頁入口
+
+使用者指出「選擇車站」應是：先揀上車站（起點必在某條路線），輸入欄便彈出該線的有限車站清單，直接揀落車站，不必在全國地圖找。舊版沿線面板在 2026-12-03 還原 Leaflet 地圖時被移除，本輪加回，並在主頁新增直接入口。轉車功能仍未實作，不能說成已完成轉車規劃。
+
+`public/route-map/map-data.js` 的 `buildMapData` 再次輸出 `routes`、`routesByPoint`；`routeStations(points, route)` 按原始 `line.stations` 站序取回車站，重複經過的合併站只保留一次。`map-picker.js` 的 `#line-panel` 只在已設定 `origin` 且該站至少有一條路線時顯示；路線按站數長至短排，若已選落車站則優先選包含它的路線，否則選最長路線。`#line-chooser` 只在多於一條線時顯示；切線會清除已選落車站並重繪。沿線結果按站序列出，按鈕文字標明「沿線車站 · 按此選為落車站」；選中後清單會收起，讓底部確認掣可見，搜尋框再聚焦時重開。沒有起點時仍保留原本全國站名搜尋。
+
+主頁新增 `[data-line-picker-open]`「沿線揀站」，以 `openMap("origin")` 開啟 iframe；地圖初始提示「先揀上車站並按『設為起站』；之後會列出該線車站揀落車站」，確認掣文字為「確認起站及落車站」。`selectionPurpose=origin` 時未設起站，確認掣保持 disabled，避免只選落車站就返回。原有 `[data-map-open]` 改名「地圖自由揀站」，保留直接點地圖的全國搜尋及原本流程；主頁說明為「沿線揀站：先揀上車站，再從該線車站清單揀落車站」。
+
+沿線面板與搜尋結果分組為「沿線：公司 · 路線（N 站）」及「其他路線車站（可能要轉乘）」。這只是名稱搜尋分類，不代表已驗證直達、停站或轉乘；不要把其他路線結果當成可行車程。`lib/map-data.test.ts` 補回 4 個站序／共站測試。
+
+驗收：`npm test` 192 項（19 檔）、`npx tsc --noEmit`、`JTR_EXPORT=1 npm run build` 全部通過，`out/` 75 檔。正式站 75/75 資產 HTTP／大小／MD5 通過。手機 375×667：主頁按「沿線揀站」→搜尋反町→設為起站→東横線 13 站清單→選横浜→確認，主頁顯示「上車站：反町／落車站：横浜」「東急電鉄 · 東横線」；未設起站時確認掣 disabled，設站後未選落車站仍 disabled，選站後才啟用。獨立 `/route-map/` 以横浜為起點顯示 5 條線，預設京急本線 47 站，切東横線後可選反町；桌面 900×768 正常；無起點搜尋新宿仍有 3 個結果。車票 OCR 以「鳥羽→松阪」相片回歸成功，車票面板原有的「選擇下車站」有限選項保留；鳥羽 fixedOrigin 地圖會顯示該站路線清單，但松阪不在鳥羽線同一條原始路線，仍需使用其他路線或轉乘，這是未實作轉車的限制。唯一 console 404 為 `/favicon.ico`，不是應用資產。
+
+部署：Workers `japan-train-reminder-assets` 依序建立 version 4 `6c752366-3a63-4c69-aef1-dfd97675f75c`（deployment `5a351f57-5b53-47f0-8c1f-28e05928e9d9`）、version 5 `05c40218-f08d-4e61-ad31-b933479e5191`（deployment `3e1486b6-cb78-46db-af4f-433ef8958f16`）、最終 version 6 `797dd597-72c9-49d8-8c45-f7b9a8a7b879`（deployment `8e7b7d82-5a93-46ba-8bfc-866f9bb4ff32`，100%）。version 6 加入起點模式確認掣 guard。回滾點 version 3 `e5ecebeb-e4f1-4e27-8578-8406899206cd`（原版 Leaflet，deployment `da575758-55f9-4fac-aff9-3ca032cf84a4`）仍保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾沿線面板應把 Workers deployment 指回 version 3 100%，Pages rollback 只換代理，不會換 Workers 資產。
+
+以上是 Chromium 手機／桌面視口、模擬點擊及本地資產核對，不是實際乘車、背景定位或全日本轉乘保證。

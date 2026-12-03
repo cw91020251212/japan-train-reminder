@@ -1,6 +1,7 @@
-import { buildMapData, searchMapPoints, findMapPoint, distanceMeters } from './map-data.js';
+import { buildMapData, searchMapPoints, findMapPoint, distanceMeters, routeStations } from './map-data.js';
 
 const params = new URLSearchParams(location.search);
+const selectionPurpose = params.get('select') === 'origin' ? 'origin' : 'destination';
 const embedded = window.parent !== window;
 document.body.classList.toggle('embedded', embedded);
 const $ = (id) => document.getElementById(id);
@@ -12,6 +13,8 @@ const markers = [], tracks = [];
 let trackLayer, markerLayer;
 let locating = false;
 let cityAnchors = [];
+let originRoutes = [];
+let activeRoute = null;
 
 document.addEventListener('keydown', (event) => {
   if (embedded && event.key === 'Escape') {
@@ -27,6 +30,60 @@ function pointWithIds(name, rawIds) {
   return data.points.find((point) => point.name === name && point.ids.some((id) => ids.includes(id)))
     || findMapPoint(data.points, name, map?.getCenter());
 }
+
+function routeLabel(route) {
+  return [route?.company, route?.line].filter(Boolean).join(' · ') || '這條路線';
+}
+
+function routesAt(point) {
+  if (!point || !data) return [];
+  return (data.routesByPoint.get(point.id) || []).filter((route) => route.pointIds.length > 1);
+}
+
+function syncSearchSelection() {
+  for (const button of $('search-results').querySelectorAll('button[data-point-id]')) {
+    const selected = !!picked && picked.id === button.dataset.pointId;
+    button.classList.toggle('active', selected);
+    button.setAttribute('aria-selected', selected ? 'true' : 'false');
+  }
+}
+
+function renderLinePanel() {
+  const panel = $('line-panel');
+  if (!origin || !data) {
+    panel.hidden = true;
+    originRoutes = [];
+    activeRoute = null;
+    $('station-search').placeholder = '站名，例如 新宿';
+    return;
+  }
+  originRoutes = routesAt(origin).slice().sort((a, b) =>
+    b.pointIds.length - a.pointIds.length || routeLabel(a).localeCompare(routeLabel(b), 'ja'));
+  if (!originRoutes.length) {
+    panel.hidden = true;
+    activeRoute = null;
+    $('station-search').placeholder = '站名，例如 新宿';
+    return;
+  }
+  if (!activeRoute || !originRoutes.some((route) => route.id === activeRoute.id)) {
+    activeRoute = (picked && originRoutes.find((route) => route.pointIds.includes(picked.id))) || originRoutes[0];
+  }
+  panel.hidden = false;
+  const chooser = $('line-chooser');
+  chooser.replaceChildren();
+  for (const route of originRoutes) {
+    const option = document.createElement('option');
+    option.value = route.id;
+    option.textContent = routeLabel(route);
+    chooser.append(option);
+  }
+  chooser.hidden = originRoutes.length < 2;
+  chooser.value = activeRoute.id;
+  const stations = routeStations(data.points, activeRoute);
+  $('line-panel-hint').textContent = `${routeLabel(activeRoute)} · ${stations.length} 個車站。下面揀落車站，或直接點地圖。`;
+  $('station-search').placeholder = '沿線車站：輸入或選擇';
+}
+
 function updateSelection() {
   $('selected-name').textContent = picked ? picked.name : '點圖上的車站';
   $('origin-label').hidden = !origin && !fixedOriginName;
@@ -34,16 +91,22 @@ function updateSelection() {
   $('pick-origin').hidden = !!fixedOriginName && (!needsOriginConfirmation || originConfirmed);
   $('pick-origin').textContent = fixedOriginName ? '確認這個起站' : '設為起站';
   $('pick-origin').disabled = !picked || !!(fixedOriginName && picked.name !== fixedOriginName);
-  $('pick-destination').disabled = !picked || !!(origin && picked.id === origin.id) || (needsOriginConfirmation && !originConfirmed);
+  $('pick-destination').textContent = selectionPurpose === 'origin' ? '確認起站及落車站' : '選為落車站';
+  $('pick-destination').disabled = !picked || (selectionPurpose === 'origin' && !origin) || !!(origin && picked.id === origin.id) || (needsOriginConfirmation && !originConfirmed);
   $('origin-view').hidden = !origin;
+  syncSearchSelection();
 }
-function selectPoint(point, move = false) {
+
+function selectPoint(point, move = false, keepResults = false) {
   picked = point;
-  $('search-results').hidden = true;
-  $('station-search').blur();
+  if (!keepResults) {
+    $('search-results').hidden = true;
+    $('station-search').blur();
+  }
   updateSelection();
   if (move) map.setView([point.lat, point.lng], 15);
   renderStations();
+  if (keepResults) showSearch();
 }
 function stationMarker(point, labels) {
   const node = document.createElement('div');
@@ -110,35 +173,82 @@ function renderTracks() {
     if (bounds.intersects(track.bounds)) track.layer.addTo(trackLayer);
   }
 }
+function appendSearchResult(list, point, lineStation = false) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.dataset.pointId = point.id;
+  button.className = `result${lineStation ? ' line-station' : ''}${picked?.id === point.id ? ' active' : ''}`;
+  button.setAttribute('aria-selected', picked?.id === point.id ? 'true' : 'false');
+  const name = document.createElement('span');
+  name.textContent = point.name;
+  const detail = document.createElement('small');
+  if (lineStation) {
+    detail.textContent = '沿線車站 · 按此選為落車站';
+  } else {
+    const km = distanceMeters(map.getCenter(), point) / 1000;
+    const nearby = cityAnchors.reduce((best, anchor) => !best || distanceMeters(anchor, point) < distanceMeters(best, point) ? anchor : best, null);
+    detail.textContent = `${nearby ? `近${nearby.name} · ` : ''}距圖中心 ${km < 1 ? `${Math.round(km * 1000)}m` : `${Math.round(km)}km`}`;
+  }
+  button.append(name, detail);
+  button.addEventListener('click', () => selectPoint(point, true));
+  list.append(button);
+}
+
+function appendSearchGroup(list, text, count) {
+  const label = document.createElement('p');
+  label.className = 'search-group-label';
+  label.textContent = text;
+  if (Number.isFinite(count)) {
+    const detail = document.createElement('small');
+    detail.textContent = `（${count} 站）`;
+    label.append(detail);
+  }
+  list.append(label);
+}
+
 function showSearch() {
   if (!data) return;
   const query = $('station-search').value.trim();
   const list = $('search-results');
   list.replaceChildren();
-  list.hidden = !query;
-  if (!query) return;
-  const matches = searchMapPoints(data.points, query, map.getCenter(), 25);
-  if (!matches.length) {
-    const note = document.createElement('p');
-    note.textContent = '沒有找到這個站；可拖動地圖或換城市。';
-    list.append(note);
+  const routePoints = activeRoute ? routeStations(data.points, activeRoute) : [];
+  const lineMatches = routePoints.filter((point) => !query || point.name.includes(query));
+  list.hidden = !query && !activeRoute;
+  if (list.hidden) return;
+
+  if (activeRoute) {
+    appendSearchGroup(list, `沿線：${routeLabel(activeRoute)}`, lineMatches.length);
+    if (lineMatches.length) {
+      for (const point of lineMatches) appendSearchResult(list, point, true);
+    } else {
+      const note = document.createElement('p');
+      note.className = 'note';
+      note.textContent = `這條線沒有符合「${query}」的車站；下面可搜尋其他路線。`;
+      list.append(note);
+    }
   }
-  for (const point of matches) {
-    const button = document.createElement('button');
-    button.type = 'button';
-    const name = document.createElement('span');
-    name.textContent = point.name;
-    const distance = document.createElement('small');
-    const km = distanceMeters(map.getCenter(), point) / 1000;
-    const nearby = cityAnchors.reduce((best, anchor) => !best || distanceMeters(anchor, point) < distanceMeters(best, point) ? anchor : best, null);
-    distance.textContent = `${nearby ? `近${nearby.name} · ` : ''}距圖中心 ${km < 1 ? `${Math.round(km * 1000)}m` : `${Math.round(km)}km`}`;
-    button.append(name, distance);
-    button.addEventListener('click', () => selectPoint(point, true));
-    list.append(button);
+
+  if (query) {
+    const shownIds = new Set(lineMatches.map((point) => point.id));
+    const others = searchMapPoints(data.points, query, map.getCenter(), 25)
+      .filter((point) => !shownIds.has(point.id));
+    if (others.length) {
+      appendSearchGroup(list, activeRoute ? '其他路線車站（可能要轉乘）' : '搜尋結果');
+      for (const point of others) appendSearchResult(list, point);
+    }
+    if (!activeRoute && !others.length) {
+      const note = document.createElement('p');
+      note.className = 'note';
+      note.textContent = '沒有找到這個站；可拖動地圖或換城市。';
+      list.append(note);
+    }
   }
 }
 $('search-form').addEventListener('submit', (event) => { event.preventDefault(); showSearch(); });
 $('station-search').addEventListener('input', showSearch);
+$('station-search').addEventListener('focus', () => {
+  if (!$('station-search').value.trim() && activeRoute) showSearch();
+});
 $('places').addEventListener('click', (event) => {
   const button = event.target.closest('[data-city]');
   if (!data || !button) return;
@@ -151,14 +261,32 @@ $('places').addEventListener('click', (event) => {
 });
 $('origin-view').addEventListener('click', () => { if (origin) map.setView([origin.lat, origin.lng], 14); });
 $('show-tracks').addEventListener('change', renderTracks);
+$('line-chooser').addEventListener('change', () => {
+  const route = originRoutes.find((candidate) => candidate.id === $('line-chooser').value);
+  if (!route) return;
+  activeRoute = route;
+  picked = null;
+  $('station-search').value = '';
+  updateSelection();
+  renderStations();
+  renderLinePanel();
+  showSearch();
+  status(`已切換到${routeLabel(route)}；下面列出沿線車站，揀一個做落車站。`);
+});
 $('pick-origin').addEventListener('click', () => {
   if (!picked || (fixedOriginName && (!needsOriginConfirmation || picked.name !== fixedOriginName))) return;
   origin = picked;
   originConfirmed = !!fixedOriginName;
   picked = null;
+  activeRoute = null;
+  $('station-search').value = '';
   updateSelection();
   renderStations();
-  status('起站已選好，再點你要落車的站。');
+  renderLinePanel();
+  showSearch();
+  status(activeRoute
+    ? `起站已選好；已列出${routeLabel(activeRoute)}沿線 ${routeStations(data.points, activeRoute).length} 個車站，喺下面揀落車站。`
+    : '起站已選好，但找不到這條路線的站序；請直接搜尋或點地圖揀落車站。');
 });
 $('pick-destination').addEventListener('click', () => {
   if (!picked || (origin && picked.id === origin.id) || (needsOriginConfirmation && !originConfirmed)) return;
@@ -233,10 +361,14 @@ async function init() {
   updateSelection();
   renderTracks();
   renderStations();
+  renderLinePanel();
   if (needsOriginConfirmation && !originConfirmed) {
     status(`車票起站「${fixedOriginName}」有同名地點，先點圖上正確的起站並確認，再選落車站。`);
     $('station-search').value = fixedOriginName;
     showSearch();
-  } else status(fixedOriginName ? `已保留車票起站「${fixedOriginName}」，直接點圖上落車站。` : '直接點站名或圓點揀站；可拖動、放大地圖。');
+  } else if (activeRoute) {
+    showSearch();
+    status(`已保留起站「${origin.name}」；下面列出${routeLabel(activeRoute)}沿線車站，揀一個做落車站。`);
+  } else status(fixedOriginName ? `已保留車票起站「${fixedOriginName}」，直接點圖上落車站。` : selectionPurpose === 'origin' ? '先揀上車站並按「設為起站」；之後會列出該線車站揀落車站。' : '直接點站名或圓點揀站；可拖動、放大地圖。');
 }
 init().catch((error) => { status(error.message || '地圖未能載入，請重新開啟。'); $('locate').disabled = true; });

@@ -17,6 +17,14 @@
       <input id="station-search" type="search" autocomplete="off" placeholder="站名，例如 新宿" disabled>
       <button type="submit" aria-label="搜尋車站">找站</button>
     </form>
+    <section id="line-panel" class="line-panel" aria-label="起點沿線落車站" hidden>
+      <div class="line-panel-head">
+        <strong>沿線落車站</strong>
+        <label class="sr-only" for="line-chooser">選擇路線</label>
+        <select id="line-chooser" aria-label="選擇路線" hidden></select>
+      </div>
+      <p id="line-panel-hint"></p>
+    </section>
     <div id="search-results" aria-label="站名搜尋結果" hidden></div>
     <nav id="places" aria-label="移到城市">
       <button type="button" data-city="東京">東京</button><button type="button" data-city="大阪">大阪</button><button type="button" data-city="京都">京都</button><button type="button" data-city="名古屋">名古屋</button><button type="button" data-city="札幌">札幌</button><button type="button" data-city="博多">福岡</button>

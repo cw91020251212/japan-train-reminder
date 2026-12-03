@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error Browser ESM uses JSDoc; this project does not enable allowJs.
-import { buildMapData, distanceMeters, findMapPoint, routeStations, searchMapPoints } from "../public/route-map/map-data.js";
+import { buildMapData, distanceMeters, findMapPoint, searchMapPoints } from "../public/route-map/map-data.js";
 
 function station(name: string, lat: unknown = 35, lng: unknown = 139) {
   return { name, lat, lng };
@@ -148,49 +148,6 @@ describe("buildMapData", () => {
     tracks[0].latlngs[0][0] = 0;
     points[0].ids.push("output-only");
     expect({ lines, catalog }).toEqual(snapshot);
-  });
-});
-
-describe("line routes and along-line stations", () => {
-  const a = station("起点", 35, 139);
-  const b = station("中央", 35.001, 139);
-  const c = station("终点", 35.002, 139);
-  const d = station("支线终点", 35.003, 139);
-  const lines = [line("main", [a, b, a]), line("branch", [b, d])];
-  const catalog = [
-    row("main:0", "main", 0, "起点"), row("main:1", "main", 1, "中央"),
-    row("main:2", "main", 2, "起点"), row("branch:0", "branch", 0, "中央"),
-    row("branch:1", "branch", 1, "支线终点"),
-  ];
-
-  it("keeps each line's station order, drops repeated stops, and shares merged points", () => {
-    const data = buildMapData(lines, catalog);
-    expect(data.routes.map((route: { id: string; pointIds: string[] }) => [route.id, route.pointIds]))
-      .toEqual([["main", ["main:0", "main:1"]], ["branch", ["main:1", "branch:1"]]]);
-    expect(data.points.find((entry: ReturnType<typeof point>) => entry.id === "main:1")?.ids)
-      .toEqual(["main:1", "branch:0"]);
-  });
-
-  it("indexes every route at a shared point and resolves stations in line order", () => {
-    const data = buildMapData(lines, catalog);
-    expect(data.routesByPoint.get("main:1")?.map((route: { id: string }) => route.id))
-      .toEqual(["main", "branch"]);
-    const branch = data.routes.find((route: { id: string }) => route.id === "branch");
-    expect(routeStations(data.points, branch).map((entry: ReturnType<typeof point>) => entry.name))
-      .toEqual(["中央", "支线终点"]);
-  });
-
-  it("skips missing point ids and tolerates a missing route", () => {
-    const data = buildMapData(lines, catalog);
-    expect(routeStations(data.points, { id: "sparse", pointIds: ["main:0", "missing", "main:1"] })
-      .map((entry: ReturnType<typeof point>) => entry.id)).toEqual(["main:0", "main:1"]);
-    expect(routeStations(data.points, null as never)).toEqual([]);
-  });
-
-  it("does not create routes for lines without any joined station", () => {
-    const data = buildMapData([line("empty", [station("未接上")])], []);
-    expect(data.routes).toEqual([]);
-    expect(data.routesByPoint.size).toBe(0);
   });
 });
 

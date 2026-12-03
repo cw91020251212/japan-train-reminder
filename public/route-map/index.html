@@ -4,58 +4,31 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
   <title>在地圖揀站 · 終點前提醒</title>
+  <link rel="stylesheet" href="/leaflet/leaflet.css">
   <link rel="stylesheet" href="./map-picker.css">
+  <script src="/leaflet/leaflet.js" defer></script>
   <script src="./map-picker.js" type="module"></script>
 </head>
 <body>
   <header class="tools">
     <div class="standalone"><a href="/">← 返回提醒器</a><h1>在地圖揀站</h1></div>
-    <div class="map-toolbar">
-      <form id="search-form" role="search">
-        <label class="sr-only" for="station-search">找車站</label>
-        <input id="station-search" type="search" autocomplete="off" placeholder="站名，例如 新宿" disabled>
-        <button type="submit" aria-label="搜尋車站">找站</button>
-      </form>
-      <div class="map-actions">
-        <label class="sr-only" for="region-select">地區</label>
-        <select id="region-select" aria-label="切換地區">
-          <option value="HOK">北海道</option>
-          <option value="TOH">東北</option>
-          <option value="KNT" selected>關東</option>
-          <option value="CHT">中部</option>
-          <option value="JSH">北陸</option>
-          <option value="KNK">關西</option>
-          <option value="CUG">中國</option>
-          <option value="SHK">四國</option>
-          <option value="KYU">九州・沖繩</option>
-        </select>
-        <button type="button" id="zoom-out" aria-label="縮小地圖">−</button>
-        <button type="button" id="zoom-in" aria-label="放大地圖">＋</button>
-        <button type="button" id="zoom-fit">全圖</button>
-      </div>
-    </div>
+    <form id="search-form" role="search">
+      <label class="sr-only" for="station-search">找車站</label>
+      <input id="station-search" type="search" autocomplete="off" placeholder="站名，例如 新宿" disabled>
+      <button type="submit" aria-label="搜尋車站">找站</button>
+    </form>
     <div id="search-results" aria-label="站名搜尋結果" hidden></div>
     <nav id="places" aria-label="移到城市">
-      <button type="button" data-city="東京">東京</button><button type="button" data-city="横浜">横浜</button><button type="button" data-city="大宮">大宮</button><button type="button" data-city="千葉">千葉</button><button type="button" data-city="八王子">八王子</button><button type="button" data-city="水戸">水戸</button><button type="button" data-city="宇都宮">宇都宮</button><button type="button" data-city="高崎">高崎</button>
+      <button type="button" data-city="東京">東京</button><button type="button" data-city="大阪">大阪</button><button type="button" data-city="京都">京都</button><button type="button" data-city="名古屋">名古屋</button><button type="button" data-city="札幌">札幌</button><button type="button" data-city="博多">福岡</button>
       <button type="button" id="origin-view" hidden>起站附近</button><button type="button" id="locate">我的位置</button>
     </nav>
     <p id="map-status" role="status" aria-live="polite">正在載入車站…</p>
   </header>
-  <main id="map" aria-label="可拖動及縮放的日本鐵路路線示意圖"></main>
+  <main id="map" aria-label="可拖動及縮放的日本車站地圖"></main>
   <footer class="selection">
-    <section id="line-panel" class="line-panel" aria-label="起點沿線落車站" hidden>
-      <div class="line-panel-head">
-        <strong>沿線落車站</strong>
-        <label class="sr-only" for="line-chooser">選擇路線</label>
-        <select id="line-chooser" hidden></select>
-      </div>
-      <p id="line-panel-hint"></p>
-      <div id="line-stations" class="line-stations" role="listbox" aria-label="起點所在路線的車站"></div>
-    </section>
     <p id="origin-label" hidden></p>
-    <strong id="selected-name" aria-live="polite">點圖上的車站</strong>
-    <p id="selection-next" role="status" hidden></p>
-    <div class="pick-actions"><button type="button" id="pick-origin" disabled>設為起站</button><button type="button" id="pick-destination" class="primary" disabled>下一步：設定提醒</button></div>
+    <strong id="selected-name">點圖上的車站</strong>
+    <div class="pick-actions"><button type="button" id="pick-origin" disabled>設為起站</button><button type="button" id="pick-destination" class="primary" disabled>選為落車站</button></div>
     <details class="map-more"><summary>更多</summary><label><input type="checkbox" id="show-tracks" checked> 顯示鐵路線</label><a href="./line-browser.html" target="_blank" rel="noopener">單線站序（進階）</a><a href="/data/README.md" target="_blank" rel="noopener">車站資料來源</a></details>
   </footer>
 </body>

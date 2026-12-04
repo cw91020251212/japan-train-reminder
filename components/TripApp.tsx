@@ -33,6 +33,7 @@ import { answerAsk, initialState, nextPassedIndex, step, type AskAnswer, type Ma
 import { shouldRaiseNotification } from "../lib/notify";
 import { planTransfer } from "../lib/transfer";
 import { sharedTransferOptions } from "../lib/transfer-options";
+import { planAutoTransfer, type AutoTransferRoute } from "../lib/auto-transfer";
 import type { TicketJourney } from "../lib/journey";
 import LineMap from "./LineMap";
 import RouteFlow from "./RouteFlow";
@@ -81,6 +82,10 @@ function statusLabel(status: MatcherState["status"], mode: "idle" | "playback" |
 
 function formalText(line: LineGeom, destinationIndex: number, leg: "transfer" | "destination") {
   const trigger = destinationIndex - LEAD;
+  if (trigger < 0) {
+    const name = line.stations[destinationIndex]?.name ?? "目的站";
+    return `下一站就是${leg === "transfer" ? "轉車站" : "目的地"}：${name}。這段太短，不能提前 2 站提醒。`;
+  }
   const ahead = line.stations
     .slice(trigger + 1, destinationIndex + 1)
     .map((station) => station.name)
@@ -115,6 +120,8 @@ export default function TripApp() {
   const [secondRiding, setSecondRiding] = useState<CatalogStation | null>(null);
   const [secondStop, setSecondStop] = useState<CatalogStation | null>(null);
   const [changedAgain, setChangedAgain] = useState(false);
+  const [autoRoute, setAutoRoute] = useState<AutoTransferRoute | null>(null);
+  const [autoLegIndex, setAutoLegIndex] = useState(0);
   const [ocrNote, setOcrNote] = useState<string | null>(null);
   const [ocrBusy, setOcrBusy] = useState(false);
   const [ocrProgress, setOcrProgress] = useState(0);
@@ -171,7 +178,8 @@ export default function TripApp() {
     },
     [ocrExactName, query, ocrResult?.trainName, mapDestination],
   );
-  const plan = selected && transferOn
+  const autoLeg = autoRoute?.legs[autoLegIndex] ?? null;
+  const plan = selected && transferOn && !autoRoute
     ? planTransfer({
         destination: selected,
         riding,
@@ -184,12 +192,12 @@ export default function TripApp() {
         changedAgain,
       })
     : null;
-  const target = !selected ? null : !transferOn ? selected : plan && "target" in plan ? plan.target : null;
+  const target = !selected ? null : autoRoute ? autoLeg?.option.destination ?? null : !transferOn ? selected : plan && "target" in plan ? plan.target : null;
   const line = useMemo(() => activeTicketJourney?.line ?? (target?.pathId ? lineFor(target.pathId) : null), [activeTicketJourney, target]);
   const destinationIndex = activeTicketJourney?.destinationIndex ?? target?.lineIndex ?? null;
   const starting = activeTicketJourney?.startMode ?? (target ? startMode(target) : "blocked");
   const ticketDestinationActive = Boolean(journeyTicket && query.trim() && query.trim() === (journeyTicket.arrivalStation ?? "").trim());
-  const hasUnverifiedTransfer = Boolean(transferOn && plan && "target" in plan && plan.kind !== "direct");
+  const hasUnverifiedTransfer = Boolean(!autoRoute && transferOn && plan && "target" in plan && plan.kind !== "direct");
   const canRun = (starting === "auto" || starting === "warn") && !journeyTicket;
   const manualRows = useMemo(
     () => activeTicketJourney?.rows ?? (target ? manualStations(CATALOG, target, true) : []),
@@ -202,7 +210,9 @@ export default function TripApp() {
     canManualDestination(destinationIndex, manualRows.length, LEAD);
   const canManualStart = manualOk;
   const manualOffer = Boolean(target && !activeTicketJourney && !transferOn && manualOk && (starting === "auto" || starting === "warn"));
-  const legKind = plan?.kind === "to-transfer" || plan?.kind === "to-second-transfer" ? "transfer" : "destination";
+  const legKind = autoRoute
+    ? autoLegIndex < autoRoute.legs.length - 1 ? "transfer" : "destination"
+    : plan?.kind === "to-transfer" || plan?.kind === "to-second-transfer" ? "transfer" : "destination";
   const rideResults = useMemo(() => searchStations(rideQuery), [rideQuery]);
   const secondResults = useMemo(() => searchStations(secondQuery), [secondQuery]);
   const transferRows = useMemo(
@@ -213,6 +223,10 @@ export default function TripApp() {
     !mapDestination || mapDestination.ids.includes(row.id)) : []), [selected, mapDestination]);
   const transferChoices = useMemo(() => sharedTransferOptions(riding, selected), [riding, selected]);
   const chosenTransfer = transferChoices.find((option) => option.station.id === transferStop?.id);
+  const autoRoutes = useMemo(
+    () => (transferOn && !autoRoute && riding && selected ? planAutoTransfer(riding, selected) : []),
+    [transferOn, autoRoute, riding, selected],
+  );
   const secondRows = useMemo(
     () => (secondRiding?.pathId ? stationsOnPath(secondRiding.pathId) : []),
     [secondRiding],
@@ -229,6 +243,9 @@ export default function TripApp() {
     setSecondRiding(null);
     setSecondStop(null);
     setChangedAgain(false);
+    setAutoRoute(null);
+    setAutoLegIndex(0);
+    setActiveTicketJourney(null);
   }
   const triggerIndex = destinationIndex !== null && destinationIndex >= LEAD ? destinationIndex - LEAD : null;
   const passIndex = line ? nextPassedIndex(matcher, line.stations.length) : null;
@@ -724,20 +741,27 @@ export default function TripApp() {
     confirmRef.current?.scrollIntoView({ block: "nearest" });
   }, [selected]);
 
-  function startPlayback(prepared?: TicketJourney) {
-    const active = prepared?.line ?? line;
-    const dest = prepared?.destinationIndex ?? destinationIndex;
-    const leg = prepared ? "destination" : legKind;
-    if (!active || dest === null || dest < LEAD) return;
+  function startPlayback(
+    prepared?: TicketJourney,
+    explicit?: { line: LineGeom; dest: number; leg: "transfer" | "destination" },
+  ) {
+    const active = explicit?.line ?? prepared?.line ?? line;
+    const dest = explicit?.dest ?? prepared?.destinationIndex ?? destinationIndex;
+    const leg = explicit?.leg ?? (prepared ? "destination" : legKind);
+    if (!active || dest === null || dest < 0) return;
     unlockAudio();
     stopMoving();
     setHiddenNote(null);
     setBanner(null);
     setGpsMeta(null);
-    resetMatcher(Boolean(prepared ?? activeTicketJourney));
+    resetMatcher(Boolean(explicit ?? prepared ?? activeTicketJourney));
     setCover(null);
     coverKindRef.current = "playback";
     setMode("playback");
+    if (dest < LEAD) {
+      setBanner(`下一站就是${leg === "transfer" ? "轉車站" : "目的地"}：${active.stations[dest].name}。這段太短，不能提前 2 站提醒。`);
+      setBannerWarn(true);
+    }
     const session = sessionRef.current;
     const radius = Math.min(...active.radiusM);
     const stepMeters = Number.isFinite(radius) && radius > 0 ? Math.min(200, Math.max(25, radius * 0.6)) : 200;
@@ -761,7 +785,7 @@ export default function TripApp() {
     const active = prepared?.line ?? lineRef.current;
     const dest = prepared?.destinationIndex ?? destRef.current;
     const leg = prepared ? "destination" : legRef.current;
-    if (!active || dest === null || dest < LEAD) return;
+    if (!active || dest === null || dest < 0) return;
     stopMoving();
     setHiddenNote(null);
     setGpsMeta(null);
@@ -787,6 +811,10 @@ export default function TripApp() {
     coverKindRef.current = "gps";
     modeRef.current = "gps";
     setMode("gps");
+    if (dest < LEAD) {
+      setBanner(`下一站就是${leg === "transfer" ? "轉車站" : "目的地"}：${active.stations[dest].name}。這段太短，不能提前 2 站提醒。`);
+      setBannerWarn(true);
+    }
     const session = sessionRef.current;
     const startedAt = Date.now();
     let receivedFix = false;
@@ -856,7 +884,7 @@ export default function TripApp() {
     setConfirmed(null);
   }
 
-  function startManual(prepared?: TicketJourney) {
+  function startManual(prepared?: TicketJourney, preparedLeg: "transfer" | "destination" = "destination") {
     if (!prepared && !canManualStart) return;
     const previous = prepared === activeTicketJourney ? matcherRef.current : null;
     const resumeHere = previous?.lastGood ? heldStationIndex(previous) : null;
@@ -873,8 +901,12 @@ export default function TripApp() {
     unlockAudio();
     modeRef.current = "manual";
     setMode("manual");
+    if (prepared && prepared.triggerIndex < 0) {
+      setBanner(`下一站就是${preparedLeg === "transfer" ? "轉車站" : "目的地"}：${prepared.line.stations[prepared.destinationIndex].name}。這段太短，不能提前 2 站提醒。`);
+      setBannerWarn(true);
+    }
     if (prepared?.triggerIndex === 0 && !manualLatch.current.latched && !manualLatch.current.arrived) {
-      const text = formalText(prepared.line, prepared.destinationIndex, "destination");
+      const text = formalText(prepared.line, prepared.destinationIndex, preparedLeg);
       manualLatch.current.latched = true;
       setBanner(text);
       sound();
@@ -917,6 +949,59 @@ export default function TripApp() {
     setSelected(keptStation);
     clearTransfer();
     resetMatcher();
+  }
+
+  function rowFromMapPoint(point: MapStationPoint | null): CatalogStation | null {
+    if (!point) return null;
+    return CATALOG.find((station) => point.ids.includes(station.id) &&
+        (!point.line || (station.company === point.company && station.line === point.line)))
+      ?? CATALOG.find((station) => point.ids.includes(station.id))
+      ?? null;
+  }
+
+  function applyAutoRoute(route: AutoTransferRoute) {
+    stopMoving();
+    setMode("idle");
+    setAutoRoute(route);
+    setAutoLegIndex(0);
+    setActiveTicketJourney(route.legs[0] ?? null);
+    setRiding(route.legs[0]?.option.origin ?? route.origin);
+    setTransferStop(null);
+    setNextLeg(null);
+    setChanged(false);
+    setSecondOn(false);
+    setSecondRiding(null);
+    setSecondStop(null);
+    setChangedAgain(false);
+    resetMatcher();
+    setBanner(null);
+  }
+
+  function advanceAutoLeg() {
+    if (!autoRoute) return;
+    const nextIndex = autoLegIndex + 1;
+    const next = autoRoute.legs[nextIndex];
+    if (!next) return;
+    const wasRunning = mode === "gps" || mode === "playback" || mode === "manual";
+    const wasMode = mode;
+    stopMoving();
+    setMode("idle");
+    setAutoLegIndex(nextIndex);
+    setActiveTicketJourney(next);
+    setRiding(next.option.origin);
+    resetMatcher();
+    setBanner(null);
+    lineRef.current = next.line;
+    destRef.current = next.destinationIndex;
+    legRef.current = nextIndex < autoRoute.legs.length - 1 ? "transfer" : "destination";
+    if (!wasRunning) return;
+    if (wasMode === "gps") beginWatch(false);
+    else if (wasMode === "manual") startManual(next, nextIndex < autoRoute.legs.length - 1 ? "transfer" : "destination");
+    else startPlayback(undefined, {
+      line: next.line,
+      dest: next.destinationIndex,
+      leg: nextIndex < autoRoute.legs.length - 1 ? "transfer" : "destination",
+    });
   }
 
   function resetTrip() {
@@ -1069,7 +1154,7 @@ export default function TripApp() {
           </div>
           {mode === "playback" && <p className="manual-note">示範行程，不是列車實際位置</p>}
           {mode === "gps" && !gpsMeta && <p className="manual-note" role="status" aria-live="polite" data-gps-waiting="on">正在等候定位，尚未確認列車位置。</p>}
-          {activeTicketJourney && <p className="ride-journey" data-active-journey="on">{activeTicketJourney.option.origin.name} → {activeTicketJourney.option.destination.name}{activeTicketJourney.option.serviceName ? ` · ${activeTicketJourney.option.serviceName}` : ""}<br />在{activeTicketJourney.line.stations[activeTicketJourney.triggerIndex].name}提醒你準備落車</p>}
+          {activeTicketJourney && <p className="ride-journey" data-active-journey="on">{activeTicketJourney.option.origin.name} → {activeTicketJourney.option.destination.name}{activeTicketJourney.option.serviceName ? ` · ${activeTicketJourney.option.serviceName}` : ""}<br />{activeTicketJourney.triggerIndex >= 0 ? `在${activeTicketJourney.line.stations[activeTicketJourney.triggerIndex].name}提醒你準備落車` : `下一站就是${activeTicketJourney.option.destination.name}`}</p>}
           {mode === "manual" && (
             <p className="manual-note" data-manual-gps="off">
               {MANUAL_NOTE}
@@ -1223,7 +1308,16 @@ export default function TripApp() {
         setOcrNote(null);
         setSelected(null);
         clearTransfer();
-      }} onChooseOrigin={() => openMap(mapDestination ? "origin" : "destination")} onChooseDestination={() => openMap()} onStart={startTicketJourney} onDiscard={discardTicket} onTransfer={() => { discardTicket(); setTransferOn(true); }} /></div>}
+      }} onChooseOrigin={() => openMap(mapDestination ? "origin" : "destination")} onChooseDestination={() => openMap()} onStart={startTicketJourney} onDiscard={discardTicket} onTransfer={() => {
+        const origin = rowFromMapPoint(mapOrigin)
+          ?? (journeyTicket?.departureStation ? searchStationsExact(journeyTicket.departureStation)[0] ?? null : null);
+        discardTicket();
+        setTransferOn(true);
+        if (origin) {
+          setRiding(origin);
+          setRideQuery("");
+        }
+      }} /></div>}
       {mapDestination && !journeyTicket && !mapGeneral && <div ref={journeyPanelRef}>
         <section className="panel ticket-journey" data-map-next="origin">
           <p className="photo-label">下一步：補上車站</p>
@@ -1240,7 +1334,7 @@ export default function TripApp() {
       </div>}
       {activeTicketJourney && <div className="panel" ref={gpsFailureRef}>
         {mode === "idle" && bannerWarn && banner && <p className="ride-alert warn" role="alert" aria-live="assertive" data-gps-failure="on">{banner}</p>}
-        <button className="secondary" type="button" onClick={() => startManual(activeTicketJourney)}>繼續已設定行程：手動報站</button>
+        <button className="secondary" type="button" onClick={() => startManual(activeTicketJourney, legKind)}>繼續已設定行程：手動報站</button>
       </div>}
       <div className="panel">
         <label className="field">
@@ -1367,11 +1461,104 @@ export default function TripApp() {
       {selected && transferOn && (
         <section className="panel">
           <p className="photo-label">最多轉兩次</p>
-          <p className="note tight">選目前路線與轉車站，再核對站內轉乘及下一段路線。</p>
+          <p className="note tight">由你揀的上車站自動搜尋 0–2 次轉車路線；也可以下面手動選轉車站。</p>
           {hasUnverifiedTransfer && (
             <p className="note tight">轉乘位置未經程式驗證；仍可開始，請自行核對下一段路線。</p>
           )}
-          {!changed && !riding && (
+          {!autoRoute && !changed && !transferStop && riding && selected && autoRoutes.length > 0 && (
+            <div className="panel" data-auto-route="options">
+              <p className="photo-label">自動規劃路線</p>
+              <p className="note tight">
+                由 {riding.name} 去 {selected.name}，找到 {autoRoutes.length} 條 0–2 次轉車路線。點一條就會接好每一段。
+              </p>
+              <div className="results">
+                {autoRoutes.map((route, index) => (
+                  <button
+                    key={route.key}
+                    className="result"
+                    type="button"
+                    data-auto-route={index}
+                    onClick={() => applyAutoRoute(route)}
+                  >
+                    <strong>
+                      {route.transferCount === 0 ? "直達" : `轉 ${route.transferCount} 次`}
+                    </strong>
+                    <small>
+                      {" "}{route.legs.length} 段 · 共 {route.totalStops} 站
+                      {route.walkingM > 0 ? ` · 步行約 ${route.walkingM} 米` : ""}
+                    </small>
+                    {route.transfers.map((link, linkIndex) => (
+                      <small key={`${link.from.id}-${link.to.id}-${linkIndex}`}>
+                        {" "}轉車：{link.from.name} → {link.to.name}
+                        {link.sameName ? "" : "（不同站名）"}
+                        {link.distanceM > 0 ? `，步行約 ${Math.round(link.distanceM)} 米` : ""}
+                      </small>
+                    ))}
+                    {route.legs.map((leg, legIndex) => (
+                      <small key={`${leg.option.key}-${legIndex}`}>
+                        {" "}第 {legIndex + 1} 段：{leg.option.origin.name} → {leg.option.destination.name}
+                        （{leg.option.origin.company} · {leg.option.origin.line}，{leg.rows.length} 站）
+                      </small>
+                    ))}
+                    {!route.alertable && <small>有路段太短，未能提前 2 站提醒。</small>}
+                  </button>
+                ))}
+              </div>
+            </div>
+          )}
+          {!autoRoute && !changed && !transferStop && riding && selected && autoRoutes.length === 0 && (
+            <p className="note" data-auto-route="none">找不到 0–2 次轉車的自動路線。可在下面手動選轉車站。</p>
+          )}
+          {autoRoute && (
+            <div className="panel" data-auto-route="active">
+              <p className="photo-label">已自動規劃路線</p>
+              <p className="note tight">
+                {autoRoute.origin.name} → {autoRoute.destination.name}
+                {autoRoute.transferCount > 0 ? `，轉 ${autoRoute.transferCount} 次` : "，直達"}
+                ，共 {autoRoute.totalStops} 站。
+              </p>
+              {autoRoute.transfers.map((link, index) => (
+                <p className="note tight" key={`${link.from.id}-${link.to.id}-${index}`}>
+                  {index === 0 && link.from.id === autoRoute.origin.id
+                    ? `先在 ${link.from.name} 步行約 ${Math.round(link.distanceM)} 米到 ${link.to.name}，再上車。`
+                    : `轉車 ${index + 1}：在 ${link.from.name} 落車，步行約 ${Math.round(link.distanceM)} 米到 ${link.to.name}。`}
+                </p>
+              ))}
+              {autoLeg ? (
+                <p className="note tight" data-auto-route="current">
+                  現在第 {autoLegIndex + 1}/{autoRoute.legs.length} 段：
+                  {autoLeg.option.origin.company} · {autoLeg.option.origin.line}，{autoLeg.option.origin.name} → {autoLeg.option.destination.name}。
+                  {autoLegIndex < autoRoute.legs.length - 1 ? "到站前 2 站會提醒你轉車。" : "到站前 2 站會提醒你落車。"}
+                  {autoLeg.destinationIndex < 2 ? "（這一段太短，未能提前 2 站提醒。）" : ""}
+                </p>
+              ) : (
+                <p className="note tight" data-auto-route="current">這條路線只需步行，沒有可提醒的車程。</p>
+              )}
+              {autoLegIndex < autoRoute.legs.length - 1 && (
+                <button
+                  className="action primary"
+                  type="button"
+                  data-auto-route="next"
+                  onClick={advanceAutoLeg}
+                >
+                  我已轉車，繼續下一段
+                </button>
+              )}
+              <button
+                className="secondary"
+                type="button"
+                data-auto-route="clear"
+                onClick={() => {
+                  stopMoving();
+                  setMode("idle");
+                  clearTransfer();
+                }}
+              >
+                取消自動路線
+              </button>
+            </div>
+          )}
+          {!autoRoute && !changed && !riding && (
             <>
               <label className="field">
                 現在這條線
@@ -1411,7 +1598,7 @@ export default function TripApp() {
               </div>
             </>
           )}
-          {!changed && riding && (
+          {!autoRoute && !changed && riding && (
             <div className="actions tight" data-transfer-current="on">
               <p className="note tight">現在這條線：{riding.company} · {riding.line}</p>
               <button
@@ -1437,6 +1624,8 @@ export default function TripApp() {
           )}
           {plan?.kind === "need-transfer" && riding?.pathId && (
             <>
+              <details open={autoRoutes.length === 0}>
+                <summary>手動選轉車站（可選）</summary>
               {transferChoices.length > 0 && (
                 <div className="panel" data-auto-transfer="options">
                   <p className="photo-label">自動接駁轉線站</p>
@@ -1497,6 +1686,7 @@ export default function TripApp() {
                   </button>
                 ))}
               </div>
+              </details>
             </>
           )}
           {plan?.kind === "to-transfer" && (

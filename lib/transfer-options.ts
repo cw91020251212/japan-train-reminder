@@ -14,16 +14,25 @@ const TRANSFER_GROUP: Record<string, string> = {
   "難波": "難波",
   "大阪難波": "難波",
   "なんば": "難波",
+  "JR難波": "難波",
   "新宿": "新宿",
   "新宿西口": "新宿",
   "名古屋": "名古屋",
   "名鉄名古屋": "名古屋",
   "三宮": "三宮",
-  "神戸三宮": "神戸三宮",
+  "神戸三宮": "三宮",
   "三ノ宮": "三宮",
+  "上野": "上野",
+  "京成上野": "上野",
+  "上野御徒町": "上野",
+  "日本橋": "日本橋",
+  "近鉄日本橋": "日本橋",
+  "天神": "天神",
+  "天神南": "天神",
+  "西鉄福岡（天神）": "天神",
 };
 
-function transferGroup(name: string): string {
+export function transferGroup(name: string): string {
   return TRANSFER_GROUP[name] ?? name;
 }
 

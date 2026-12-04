@@ -62,6 +62,12 @@ export function stationsOnPath(pathId: string): CatalogStation[] {
   );
 }
 
+/** Physical point for a catalog row; used by transfer walking distances. */
+export function stationPoint(station: CatalogStation): { lat: number; lng: number } | null {
+  if (!station.pathId || station.lineIndex === null) return null;
+  return byId.get(station.pathId)?.stations[station.lineIndex] ?? null;
+}
+
 export function sameNameRows(name: string): CatalogStation[] {
   return CATALOG.filter((station) => station.name === name);
 }

@@ -182,6 +182,107 @@ function optionFromChain(chain: string[], origin: CatalogStation, destination: C
   };
 }
 
+/**
+ * Build one alertable leg from an ordered same-company path chain. Transfer
+ * routing uses this for each leg, so a leg may span several short N02 path
+ * pieces of the same line without inventing a straight station-to-station line.
+ */
+export function buildLegJourney(
+  origin: CatalogStation,
+  destination: CatalogStation,
+  pathIds: string[],
+): TicketJourney | null {
+  if (!pathIds.length || !pathIds.includes(origin.pathId ?? "") || !pathIds.includes(destination.pathId ?? "")) return null;
+
+  // The N02 catalog can omit intermediate rows on a long path (for example
+  // 山手線 x9042). When both ends are on that path, use its full geometry and
+  // synthesize the missing intermediate rows instead of rejecting the leg.
+  if (origin.pathId && origin.pathId === destination.pathId &&
+      origin.lineIndex !== null && destination.lineIndex !== null) {
+    const source = lineFor(origin.pathId);
+    if (source) {
+      const sign = destination.lineIndex > origin.lineIndex ? 1 : -1;
+      const indices: number[] = [];
+      for (let index = origin.lineIndex; ; index += sign) {
+        indices.push(index);
+        if (index === destination.lineIndex) break;
+      }
+      const line = selectGeometry(source, indices);
+      if (line) {
+        const known = new Map(stationsOnPath(origin.pathId).map((row) => [row.lineIndex, row]));
+        const rows: CatalogStation[] = indices.map((index, localIndex) => {
+          const row = known.get(index);
+          if (row) return { ...row, lineIndex: localIndex };
+          return {
+            id: `${origin.pathId}:${index}`,
+            name: source.stations[index].name,
+            company: origin.company,
+            line: origin.line,
+            grade: "B",
+            reason: "dense",
+            rideable: false,
+            pathId: origin.pathId,
+            lineIndex: localIndex,
+          };
+        });
+        const destinationIndex = rows.length - 1;
+        let startMode: TicketJourney["startMode"] = "auto";
+        for (const row of rows) {
+          // Subway rows are grade C for automatic start, but a planned transfer
+          // still needs to be usable with the on-screen warning and manual taps.
+          if (row.grade === "C") { startMode = "warn"; continue; }
+          if (row.grade === "B") startMode = "warn";
+        }
+        const option: JourneyOption = {
+          key: `leg:${origin.id}->${destination.id}`,
+          origin: { ...origin }, destination: { ...destination }, baseLine: line, rows,
+          direction: sign > 0 ? "forward" : "reverse", officialStops: null, serviceName: null,
+          pathIds: [origin.pathId],
+        };
+        return {
+          option, line, rows, destinationIndex, triggerIndex: destinationIndex - LEAD_STOPS,
+          startMode, stopProof: "user-confirmed",
+        };
+      }
+    }
+  }
+
+  const option = optionFromChain(pathIds, origin, destination, null);
+  if (!option || option.rows.length !== option.baseLine.stations.length) return null;
+  const rows = option.rows.map((row, index) => ({ ...row, lineIndex: index }));
+  const destinationIndex = rows.length - 1;
+  let startMode: TicketJourney["startMode"] = "auto";
+  for (const row of rows) {
+    const original = originalById.get(row.id);
+    if (!original || original.pathId === null || original.lineIndex === null ||
+        !pathIds.includes(original.pathId) || original.company !== origin.company) {
+      startMode = "blocked";
+      break;
+    }
+    if (original.grade === "C") {
+      startMode = "warn";
+      continue;
+    }
+    if (original.grade === "B" && (original.reason === "dense" || original.reason === "parallel")) {
+      startMode = "warn";
+      continue;
+    }
+    if (!(original.grade === "A" && original.reason === "auto" && original.rideable)) {
+      startMode = "blocked";
+      break;
+    }
+  }
+  return {
+    option: { ...option, rows, baseLine: option.baseLine },
+    line: option.baseLine,
+    rows,
+    destinationIndex,
+    triggerIndex: destinationIndex - LEAD_STOPS,
+    startMode,
+    stopProof: "user-confirmed",
+  };
+}
+
 function serviceFamily(name: string | null): "kodama" | "hikari" | "nozomi" | null {
   // A complete train name only: OCR fragments, prose and fares never identify a service.
   const match = name?.normalize("NFKC").trim().match(/^(KODAMA|こだま|HIKARI|ひかり|NOZOMI|のぞみ)\s*\d{1,4}\s*号?$/iu);

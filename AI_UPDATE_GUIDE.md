@@ -37,7 +37,7 @@ Cloudflare 官方說明 Direct Upload 用於上傳已建置的網站資產；它
 ## 修改後的檢查順序
 
 1. **先看工作樹和需求。**讀取 `README.md`、相關程式碼、測試、`TODO.md` 及發布紀錄。執行 `git status --short`，辨認原本就存在的修改和未追蹤檔案。這個工作副本曾有多項未提交的應用程式修改；不要用 checkout、reset、clean 或全目錄覆寫清掉它們。只改完成任務所需檔案。
-2. **理解功能，不以表面輸出代替目的。**改票面辨識時，驗證辨識結果能否接成正確行程；改路線或提醒時，確認停站依據、方向、提醒點及失敗備援。專案目前不宣稱全日本自動轉乘規劃，不應把同名車站當成已驗證轉乘，也不應把 OCR 文字讀出來就當成完成乘車提醒功能。
+2. **理解功能，不以表面輸出代替目的。**改票面辨識時，驗證辨識結果能否接成正確行程；改路線或提醒時，確認停站依據、方向、提醒點及失敗備援。專案目前只宣稱有限度自動轉乘（最多 2 次、步行 ≤800 米、目錄有連續路段），不應把同名車站當成已驗證轉乘，也不應把 OCR 文字讀出來就當成完成乘車提醒功能。
 3. **跑本機檢查。**安裝依賴可用 `npm ci`。執行 `npm test`、`npx tsc --noEmit`，並以 `JTR_EXPORT=1 npm run build` 產生 Cloudflare 靜態匯出。成功輸出應在 `out/`。若依賴、Node 版本或建置方式已改，先以目前 `package.json` 與 README 為準。
 4. **先部署 preview。**在有 Cloudflare 專案部署權限時，使用 Direct Upload 發布 preview branch，檢查頁面載入、瀏覽器 console、實際主要使用流程、手機窄屏及重要靜態資產。Preview 可用來驗證候選版本，不代表正式版已更新。
 5. **再更新 production。**部署前重新確認 Cloudflare 上最新正式 deployment，避免覆蓋其他人剛發布的版本。把正式更新指向此專案的正式設定（目前記錄為 `main`），確認 API 回覆成功和正式網址指向新 deployment。不要為了方便把工作樹內容謊稱為已 commit；Direct Upload 可以是外部部署，不等於 GitHub push 或 Manus checkpoint。

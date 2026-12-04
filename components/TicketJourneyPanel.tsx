@@ -7,7 +7,7 @@ import type { OcrMatch } from "../lib/ocr-match";
 
 export type TicketStartKind = "gps" | "manual" | "demo";
 
-export default function TicketJourneyPanel({ ticket, destination, originIds, destinationIds, source = "ticket", onDestinationChange, onChooseOrigin, onChooseDestination, onStart, onDiscard }: {
+export default function TicketJourneyPanel({ ticket, destination, originIds, destinationIds, source = "ticket", onDestinationChange, onChooseOrigin, onChooseDestination, onStart, onDiscard, onTransfer }: {
   ticket: OcrMatch;
   destination: string;
   originIds?: readonly string[];
@@ -18,6 +18,7 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
   onChooseDestination?: () => void;
   onStart: (journey: TicketJourney, kind: TicketStartKind) => void;
   onDiscard: () => void;
+  onTransfer?: () => void;
 }) {
   const [origin, setOrigin] = useState("");
   const [destinationSearch, setDestinationSearch] = useState("");
@@ -110,6 +111,13 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
       </div>
       {!option && ticket.trainName && <p className="note tight">{ticket.trainName}{destinationChanged ? "（目的站已改，不能當作新行程列車）" : ""}</p>}
       {reasonText && <p className="note tight" data-journey-reason={proposal.reason}>{reasonText}</p>}
+      {onTransfer && proposal.reason === "coverage-unavailable" && (
+        <div className="actions tight">
+          <button className="action secondary" data-journey-transfer="on" type="button" onClick={onTransfer}>
+            改用轉線設定
+          </button>
+        </div>
+      )}
       {proposal.options.length > 1 && (
         <div className="actions" data-journey-required={!option ? "route" : undefined}>
           <p className="note tight">起／到站有多條共同路線；已預設第一條，如不對才選另一條。</p>

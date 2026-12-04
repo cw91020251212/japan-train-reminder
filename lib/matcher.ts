@@ -14,6 +14,12 @@ export type MatcherState = {
   cleared: number | null;
   frontier: number | null;
   status: Status;
+  /** Direction of travel along the selected line, from consecutive GPS projections. */
+  direction: "forward" | "reverse" | "unknown";
+  /** Signed run of same-direction fixes; 2 or more is treated as a direction. */
+  directionRun: number;
+  lastProjectedM: number | null;
+  reverseLatched: boolean;
   armed: boolean;
   formalLatched: boolean;
   earlyLatched: boolean;
@@ -25,7 +31,16 @@ export type MatcherState = {
   askLatched: boolean;
 };
 
-export type StepEvent = { formal: boolean; early: boolean; arrived: boolean; ask: boolean };
+export type StepEvent = {
+  formal: boolean;
+  early: boolean;
+  arrived: boolean;
+  ask: boolean;
+  /** Stations filled in from a confirmed forward direction and a GPS jump. */
+  inferred: number;
+  reversed: boolean;
+  recovered: boolean;
+};
 
 export type AskAnswer = "not-yet" | "passed-next" | "wrong-train";
 
@@ -52,6 +67,10 @@ export function initialState(): MatcherState {
     cleared: null,
     frontier: null,
     status: "seeking",
+    direction: "unknown",
+    directionRun: 0,
+    lastProjectedM: null,
+    reverseLatched: false,
     armed: false,
     formalLatched: false,
     earlyLatched: false,
@@ -65,7 +84,7 @@ export function initialState(): MatcherState {
 }
 
 function blankEvent(): StepEvent {
-  return { formal: false, early: false, arrived: false, ask: false };
+  return { formal: false, early: false, arrived: false, ask: false, inferred: 0, reversed: false, recovered: false };
 }
 
 /** The next station a person can mark passed. One station, never a jump. */
@@ -153,15 +172,6 @@ export function step(
   const good = age <= 15_000 && (accurate || (unique !== null && proj.crossM <= 200));
   if (!good) return applyClock(state, input.nowMs, line, trigger, event);
 
-  if (state.frontier !== null) {
-    const capIndex = Math.min(state.frontier + 1, line.stations.length - 1);
-    const cap = line.chainageM[capIndex] + line.radiusM[capIndex];
-    if (proj.alongM > cap + 1) {
-      if (twoStationLimitMs(line, state) === null) return { state, event };
-      return raiseAsk(state, event, line);
-    }
-  }
-
   let here: number | null = null;
   const weak = unique !== null;
   if (weak) {
@@ -176,11 +186,79 @@ export function step(
       }
     }
   }
+
+  // Direction comes from consecutive projections along the known line, not
+  // from the phone compass. A compass is unreliable underground and in tunnels;
+  // the line order is the reliable part.
+  if (state.lastProjectedM !== null) {
+    const delta = proj.alongM - state.lastProjectedM;
+    const threshold = Math.max(25, Math.min(150, input.fix.accuracyM));
+    if (delta > threshold) {
+      state.directionRun = state.directionRun > 0 ? state.directionRun + 1 : 1;
+      if (state.directionRun >= 2) state.direction = "forward";
+    } else if (delta < -threshold) {
+      state.directionRun = state.directionRun < 0 ? state.directionRun - 1 : -1;
+      if (state.directionRun <= -2) state.direction = "reverse";
+    }
+  }
+  state.lastProjectedM = proj.alongM;
+
+  if (state.direction === "reverse") {
+    if (here !== null) {
+      state.here = here;
+      state.frontier = state.frontier === null ? here : Math.max(state.frontier, here);
+    }
+    state.lastGood = {
+      c: weak && here !== null ? line.chainageM[here] : proj.alongM,
+      atMs: input.fix.atMs,
+    };
+    state.armed = true;
+    state.status = "reversed";
+    state.askLatched = false;
+    if (!state.reverseLatched) {
+      state.reverseLatched = true;
+      event.reversed = true;
+    }
+    return { state, event };
+  }
+
+  if (state.status === "reversed" && state.direction === "forward") {
+    state.status = "live";
+    state.reverseLatched = false;
+    event.recovered = true;
+  }
+
+  if (state.frontier !== null) {
+    const capIndex = Math.min(state.frontier + 1, line.stations.length - 1);
+    const cap = line.chainageM[capIndex] + line.radiusM[capIndex];
+    if (proj.alongM > cap + 1) {
+      const canInfer =
+        state.direction === "forward" &&
+        state.directionRun >= 2 &&
+        state.cleared !== null &&
+        here !== null &&
+        here > state.cleared + 1 &&
+        here - state.cleared - 1 <= 4;
+      if (canInfer && state.cleared !== null && here !== null) {
+        event.inferred = here - state.cleared - 1;
+        state.cleared = here - 1;
+        state.pendingClearIndex = null;
+        state.pendingClearCount = 0;
+      } else {
+        if (twoStationLimitMs(line, state) === null) return { state, event };
+        return raiseAsk(state, event, line);
+      }
+    }
+  }
+
   state.here = here;
   if (here !== null) state.frontier = state.frontier === null ? here : Math.max(state.frontier, here);
 
   const clearTarget = (state.cleared ?? -1) + 1;
   if (weak && here !== null) {
+    if (state.cleared !== null && here > state.cleared + 1) {
+      event.inferred = Math.max(event.inferred, here - state.cleared - 1);
+    }
     if (here > 0) state.cleared = Math.max(state.cleared ?? -1, here - 1);
     state.pendingClearIndex = null;
     state.pendingClearCount = 0;

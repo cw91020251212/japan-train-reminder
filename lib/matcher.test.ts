@@ -52,6 +52,47 @@ describe("buffer alert", () => {
   });
 });
 
+describe("direction + GPS", () => {
+  it("fills skipped stations only after two forward fixes prove the direction", () => {
+    let state = initialState();
+    state = step(state, { fix: atStation(0, 0), nowMs: 0 }, eastLine, 5, 2).state;
+    state = step(state, { fix: atStation(1, 1000), nowMs: 1000 }, eastLine, 5, 2).state;
+    const justAfter = { ...atStation(1, 2000), lng: eastLine.stations[1].lng + 0.0002 };
+    state = step(state, { fix: justAfter, nowMs: 2000 }, eastLine, 5, 2).state;
+    expect(state.cleared).toBe(0);
+
+    const jumped = step(state, { fix: atStation(3, 3000), nowMs: 3000 }, eastLine, 5, 2);
+    expect(jumped.event.ask).toBe(false);
+    expect(jumped.event.inferred).toBe(2);
+    expect(jumped.state.cleared).toBe(2);
+    expect(jumped.state.here).toBe(3);
+    expect(jumped.state.status).toBe("live");
+  });
+
+  it("warns once when consecutive fixes move against the selected line", () => {
+    let state = initialState();
+    state = step(state, { fix: atStation(0, 0), nowMs: 0 }, eastLine, 5, 2).state;
+    state = step(state, { fix: atStation(1, 1000), nowMs: 1000 }, eastLine, 5, 2).state;
+    state = step(state, { fix: atStation(2, 2000), nowMs: 2000 }, eastLine, 5, 2).state;
+    expect(state.direction).toBe("forward");
+
+    const firstBack = step(state, { fix: atStation(1, 3000), nowMs: 3000 }, eastLine, 5, 2);
+    expect(firstBack.event.reversed).toBe(false);
+    const secondBack = step(firstBack.state, { fix: atStation(0, 4000), nowMs: 4000 }, eastLine, 5, 2);
+    expect(secondBack.event.reversed).toBe(true);
+    expect(secondBack.state.status).toBe("reversed");
+    expect(secondBack.state.here).toBe(0);
+
+    const stillBack = step(secondBack.state, { fix: atStation(1, 5000), nowMs: 5000 }, eastLine, 5, 2);
+    expect(stillBack.event.reversed).toBe(false);
+    expect(stillBack.state.status).toBe("reversed");
+
+    const forwardAgain = step(stillBack.state, { fix: atStation(2, 6000), nowMs: 6000 }, eastLine, 5, 2);
+    expect(forwardAgain.event.recovered).toBe(true);
+    expect(forwardAgain.state.status).toBe("live");
+  });
+});
+
 describe("failures", () => {
   it("accepts the only station inside a poor fix's uncertainty circle", () => {
     const station = eastLine.stations[1];

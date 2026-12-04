@@ -310,3 +310,43 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 正式站 Playwright（390×844、zh-HK）：目黒＋山手線，GPS mock 在品川站以東約 150 米、accuracy 250；按「用畫面定位」後仍顯示「定位提醒中」、現在品川、下一站大崎、目的地目黒、剩餘 3 站、0 個 checkbox、無 JS 例外。這證明差定位在「附近唯一站」時不會再卡死；有兩個站或誤差超過 300 米時仍會拒絕，不會亂報。
 
 部署：Workers `japan-train-reminder-assets` 建立 version 13 `205fc418-4fde-4f19-b2dc-0d37983921e4`（deployment `da5467c0-124c-45f6-ad8c-12b8c442072f`，100%）。本次上載 4 個資產（3 個 bucket：`/index.txt`、`_next/static/chunks/app/page-389eb8868c54fe40.js`；`/index.html`；`/404.html`），其餘 77 個沿用 version 12。正式站 `/`、`/index.txt`、新 page chunk 及 `/hk/` 的 MD5 與本機相同。回滾點 version 12 `f239b204-58d0-4dba-99c2-e6e8331a7daf`（deployment `ae805f0c-29e0-498c-b9dc-7faa35e3d075`）及 version 11 `a8e94cc3-df60-44bd-9686-4d14bdf28723`（deployment `f9692472-d38b-4e29-9df8-02ea9dc7dd39`）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 12 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車、GPS 準確度或所有車站距離的保證。
+
+## 2026-12-04 日本版影站名確認現在站、方向＋GPS、自動轉線（version 14）
+
+使用者提出三項：外國人不懂日本漢字，只會影站名，程式應以 OCR＋GPS 估算他現在在哪一站，不可因 GPS 不準就放棄；香港版行駛途中會用方向＋GPS 估算位置，日本版也應同樣；香港版有轉線功能，日本版也要加返。本輪完成這三項，沒有改動香港檔案。
+
+影站名確認現在站（`lib/station-now.ts`、`components/TripApp.tsx`）：
+- `stationCandidates(name)` 把同名目錄資料按 300 米距離傳遞式合併成實體站；同一站的多條線合併為一個候選，避免使用者見到多個同名同站選項。
+- 相片只讀到獨立站名（沒有上車站／落車站）時，主頁顯示「我而家喺呢站，用定位確認」。
+- 只有一個實體站：即時確認，完全不等待 GPS；GPS 失敗仍可用。
+- 多個實體站：先取一次 GPS（高精度、15 秒 timeout、可接受 30 秒內快取）；最近站 ≤2,000 米、第二近站 ≥max(最近＋3,000 米, 最近×3)、精度 ≤max(2,000 米, (遠−近)/2) 才自動確認；否則列出全部同名站，顯示公司、線、約多少米，讓使用者直接揀。
+- GPS 被拒或 timeout：照樣列出全部同名站，文案明示「唔會因為冇 GPS 就放棄」。
+- 確認後把該站設為地圖起站，直接開路線圖揀落車站；亦可用同一按鈕把讀到的站當作落車站，下面照常填好。
+
+方向＋GPS 中途估算（`lib/matcher.ts`、`lib/matcher.test.ts`）：
+- MatcherState 新增 `direction`（forward／reverse／unknown）、`directionRun`、`lastProjectedM`、`reverseLatched`；StepEvent 新增 `inferred`、`reversed`、`recovered`。
+- 以連續沿線投影變化判斷方向，閾值 max(25 米, min(150 米, accuracy))，連續 2 次同向才確認，避免單次漂移亂轉向。
+- 逆行時仍更新 here／frontier／lastGood，狀態顯示「逆行」，跳過 ask，只提示一次；回復順行時提示「已回復順行」。
+- 順行已證實而 frontier 一次跳過 ≤4 個站時，直接補記已過站並提示「按行駛方向推算已過 N 個中間站」，不再停下來問；跳過太多或方向未確定時維持原本的 ask。
+- 弱定位唯一站匹配時也填 skipped，令後續推算有完整基礎。
+- 行駛工具列及「行程詳情」均顯示方向：順行／逆行／未確定；事件橫幅顯示逆行警告、回復順行、方向推算補站。
+
+日本版轉線（`lib/transfer-options.ts`、`components/TripApp.tsx`、`components/TicketJourneyPanel.tsx`）：
+- 主頁轉乘入口改名「轉線（目的站不在這條線上）」。
+- 選好現在這條線及目的站後，若目的站不在線上，新增「自動接駁轉線站」面板：列出現在線與目的線有同名站（步行 ≤800 米）的交會站，按一下同時設定轉車站及第二段目的地，不需再手動揀兩次。
+- 選好現在線後收起長車站清單，只顯示「現在這條線：公司 · 線」及「改現在這條線」，減少畫面雜亂。
+- 自動接好後顯示「已自動接好：在 X 轉 Y，目的地 Z」；到轉車站前照樣提前 2 站提醒，轉車後第二段繼續提醒到目的地。
+- 「我已轉車」不再清除第二段；手動改轉車站或改現在線時才清除，避免舊接駁殘留。
+- 車票／地圖行程若因目錄缺少該線路段而顯示「這段路線資料不足」，新增「改用轉線設定」按鈕，一按保留已選目的地、清除車票並開啟轉線面板，不會把使用者困死。
+
+驗收：
+- `npm test -- --run` 21 檔 207 項全過；`npx tsc --noEmit` 無錯；`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。
+- 本地 Playwright（430×932、zh-HK）重跑：
+  - 新宿站名相片：唯一實體站即時確認，地圖顯示「已保留起站『新宿』」，可選山手線及池袋，行程 新宿→池袋、高田馬場提醒、5 站、GPS 可用。
+  - 市役所前站名相片＋GPS 在伊予鉄道：自動確認最近實體站；拒絕定位後列出 8 個同名站，文案「唔會因為冇 GPS 就放棄」。
+  - 方向：五反田→大崎→剛過大崎顯示順行、下一站五反田、剩 1 站；回頭顯示逆行、下一站大崎、剩 2 站及逆行警告；再前進回復順行，進入五反田行程結束。全程無 JS 例外。
+  - 轉線：田園調布（目黒線）→轉線（目的站不在這條線上）→五反田（山手線）→自動接駁「目黒 轉 目黒線」→顯示已自動接好→我已轉車→第二段 GPS 可用；播放示範第一段「進入大崎。轉車目黒還有 2 站：五反田、目黒。」第二段「進入大岡山。目的地田園調布還有 2 站：奥沢、田園調布。」。
+  - 車票相片「鳥羽→松阪」回歸：上車站鳥羽、落車站松阪、櫛田提醒、15 站、GPS 可用、0 個同名站候選，version 13 車票流程未受影響。
+- 截圖：`v14-jp-station-offer.png`、`v14-jp-station-map.png`、`v14-jp-station-nearest.png`、`v14-jp-station-gps-failed.png`、`v14-jp-direction-forward.png`、`v14-jp-direction-reverse.png`、`v14-jp-direction-arrived.png`、`v14-jp-auto-transfer-options.png`、`v14-jp-auto-transfer-ready.png`、`v14-jp-transfer-second-leg.png`、`v14-jp-transfer-entry.png`、`v14-jp-ticket-regression.png`。
+
+部署：Workers `japan-train-reminder-assets` 建立 version 14 `4895ec40-9cb4-4c59-b5e3-0ee33ccf4c99`（deployment `7805f0ff-5037-4eb3-8444-f9f2c648bcef`，100%）。本次只上載 4 個改動資產（3 個 bucket：`/index.txt` MD5 `e775b7cb0fbfb2f48678a0323f43edbb`、`_next/static/chunks/app/page-3856d7e92251e4ff.js` MD5 `c3a8ab83a11e037b4e98aeb74c1e6402`；`/index.html` MD5 `71afbaab6985bcc1b420f20640665647`；`/404.html` MD5 `23908a9a559ec2c7788ccf28dfcdecfd`），其餘 77 個沿用 version 13。正式站以瀏覽器 UA 加 `-L` 核對：`/`、`/index.txt`、`/404.html`、新 page chunk 及 `/hk/` 全部 HTTP 200，前四者 MD5 與本機完全相同；`/hk/` MD5 保持 `e89a692518f9f24d5ed280460e656ec9`，香港檔案未改。正式站 Playwright 重跑新宿站名確認（地圖保留起站、山手線 9 站）、市役所前多站（GPS 最近確認、拒定位列出 8 站）、方向（順行／逆行／回復、進入五反田結束）、自動轉線兩段示範，全部通過，無非 MTR／CORS 的 JS 例外。回滾點 version 13 `205fc418-4fde-4f19-b2dc-0d37983921e4`（deployment `da5467c0-124c-45f6-ad8c-12b8c442072f`）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 13 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車、GPS 準確度或所有轉乘組合的保證；轉線只覆蓋目錄中有同名交會站的路線，不是完整轉乘規劃系統。

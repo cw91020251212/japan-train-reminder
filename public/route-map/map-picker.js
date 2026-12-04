@@ -15,6 +15,8 @@ let locating = false;
 let cityAnchors = [];
 let originRoutes = [];
 let activeRoute = null;
+let originRoute = null;
+let pickedRoute = null;
 
 document.addEventListener('keydown', (event) => {
   if (embedded && event.key === 'Escape') {
@@ -40,6 +42,29 @@ function routesAt(point) {
   return (data.routesByPoint.get(point.id) || []).filter((route) => route.pointIds.length > 1);
 }
 
+function renderPickedRouteChooser() {
+  const label = $('destination-line-label');
+  const chooser = $('destination-line-chooser');
+  const routes = routesAt(picked);
+  const show = !!picked && routes.length > 1 && (!!origin || selectionPurpose === 'destination');
+  label.hidden = !show;
+  chooser.replaceChildren();
+  if (!show) {
+    pickedRoute = null;
+    return;
+  }
+  if (!pickedRoute || !routes.some((route) => route.id === pickedRoute.id)) {
+    pickedRoute = (activeRoute && routes.find((route) => route.id === activeRoute.id)) || routes[0];
+  }
+  for (const route of routes) {
+    const option = document.createElement('option');
+    option.value = route.id;
+    option.textContent = routeLabel(route);
+    chooser.append(option);
+  }
+  chooser.value = pickedRoute.id;
+}
+
 function syncSearchSelection() {
   for (const button of $('search-results').querySelectorAll('button[data-point-id]')) {
     const selected = !!picked && picked.id === button.dataset.pointId;
@@ -50,18 +75,23 @@ function syncSearchSelection() {
 
 function renderLinePanel() {
   const panel = $('line-panel');
-  if (!origin || !data) {
+  const base = origin || (selectionPurpose === 'origin' ? picked : null);
+  if (!base || !data) {
     panel.hidden = true;
     originRoutes = [];
     activeRoute = null;
+    pickedRoute = null;
+    renderPickedRouteChooser();
     $('station-search').placeholder = '站名，例如 新宿';
     return;
   }
-  originRoutes = routesAt(origin).slice().sort((a, b) =>
+  originRoutes = routesAt(base).slice().sort((a, b) =>
     b.pointIds.length - a.pointIds.length || routeLabel(a).localeCompare(routeLabel(b), 'ja'));
   if (!originRoutes.length) {
     panel.hidden = true;
     activeRoute = null;
+    pickedRoute = null;
+    renderPickedRouteChooser();
     $('station-search').placeholder = '站名，例如 新宿';
     return;
   }
@@ -82,6 +112,7 @@ function renderLinePanel() {
   const stations = routeStations(data.points, activeRoute);
   $('line-panel-hint').textContent = `${routeLabel(activeRoute)} · ${stations.length} 個車站。下面揀落車站，或直接點地圖。`;
   $('station-search').placeholder = '沿線車站：輸入或選擇';
+  renderPickedRouteChooser();
 }
 
 function updateSelection() {
@@ -99,6 +130,7 @@ function updateSelection() {
 
 function selectPoint(point, move = false, keepResults = false) {
   picked = point;
+  pickedRoute = null;
   if (!keepResults) {
     $('search-results').hidden = true;
     $('station-search').blur();
@@ -106,6 +138,7 @@ function selectPoint(point, move = false, keepResults = false) {
   updateSelection();
   if (move) map.setView([point.lat, point.lng], 15);
   renderStations();
+  renderLinePanel();
   if (keepResults) showSearch();
 }
 function stationMarker(point, labels) {
@@ -187,7 +220,9 @@ function appendSearchResult(list, point, lineStation = false) {
   } else {
     const km = distanceMeters(map.getCenter(), point) / 1000;
     const nearby = cityAnchors.reduce((best, anchor) => !best || distanceMeters(anchor, point) < distanceMeters(best, point) ? anchor : best, null);
-    detail.textContent = `${nearby ? `近${nearby.name} · ` : ''}距圖中心 ${km < 1 ? `${Math.round(km * 1000)}m` : `${Math.round(km)}km`}`;
+    const lines = (data.routesByPoint.get(point.id) || []).map(routeLabel);
+    const lineText = lines.length ? `${lines.join(' / ')} · ` : '';
+    detail.textContent = `${lineText}${nearby ? `近${nearby.name} · ` : ''}距圖中心 ${km < 1 ? `${Math.round(km * 1000)}m` : `${Math.round(km)}km`}`;
   }
   button.append(name, detail);
   button.addEventListener('click', () => selectPoint(point, true));
@@ -265,7 +300,8 @@ $('line-chooser').addEventListener('change', () => {
   const route = originRoutes.find((candidate) => candidate.id === $('line-chooser').value);
   if (!route) return;
   activeRoute = route;
-  picked = null;
+  pickedRoute = null;
+  if (picked && !route.pointIds.includes(picked.id)) picked = null;
   $('station-search').value = '';
   updateSelection();
   renderStations();
@@ -273,11 +309,19 @@ $('line-chooser').addEventListener('change', () => {
   showSearch();
   status(`已切換到${routeLabel(route)}；下面列出沿線車站，揀一個做落車站。`);
 });
+$('destination-line-chooser').addEventListener('change', () => {
+  const route = routesAt(picked).find((candidate) => candidate.id === $('destination-line-chooser').value);
+  if (!route) return;
+  pickedRoute = route;
+  status(`已選落車線：${routeLabel(route)}。確認後會用這條線接駁。`);
+});
 $('pick-origin').addEventListener('click', () => {
   if (!picked || (fixedOriginName && (!needsOriginConfirmation || picked.name !== fixedOriginName))) return;
   origin = picked;
+  originRoute = activeRoute;
   originConfirmed = !!fixedOriginName;
   picked = null;
+  pickedRoute = null;
   activeRoute = null;
   $('station-search').value = '';
   updateSelection();
@@ -290,7 +334,15 @@ $('pick-origin').addEventListener('click', () => {
 });
 $('pick-destination').addEventListener('click', () => {
   if (!picked || (origin && picked.id === origin.id) || (needsOriginConfirmation && !originConfirmed)) return;
-  const selection = { origin: fixedOriginName && !originConfirmed ? null : origin, destination: picked };
+  const destinationRoute = pickedRoute && pickedRoute.pointIds.includes(picked.id)
+    ? pickedRoute
+    : activeRoute && activeRoute.pointIds.includes(picked.id) ? activeRoute : null;
+  const selection = {
+    origin: fixedOriginName && !originConfirmed ? null : origin && {
+      ...origin, company: originRoute?.company, line: originRoute?.line,
+    },
+    destination: { ...picked, company: destinationRoute?.company, line: destinationRoute?.line },
+  };
   if (embedded) {
     window.parent.postMessage({ type: 'jtr-map-destination', selection }, location.origin);
   } else {

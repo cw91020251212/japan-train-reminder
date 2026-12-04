@@ -41,6 +41,11 @@ describe("map selection identities", () => {
   it("allows destination-only selection and removes duplicate IDs", () => {
     expect(validateMapSelection({ destination: { ...shizuoka, ids: [...shizuoka.ids, ...shizuoka.ids] } })).toEqual({ origin: null, destination: shizuoka });
   });
+  it("keeps the route chosen in the map and rejects a route the station does not serve", () => {
+    const withLine = { ...shizuoka, company: "東海旅客鉄道", line: "東海道新幹線" };
+    expect(validateMapSelection({ destination: withLine })).toEqual({ origin: null, destination: withLine });
+    expect(validateMapSelection({ destination: { ...withLine, line: "東海道線" } })).toBeNull();
+  });
   it("never substitutes other same-name catalog rows when IDs are restricted", () => {
     const ticket = applyOcrText("乗車駅: 品川\n到着駅: 静岡\n列車名: KODAMA 663");
     expect(proposeTicketJourneys(ticket, "静岡", { destinationIds: shizuoka.ids }).options).toHaveLength(1);

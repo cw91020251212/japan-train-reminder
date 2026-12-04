@@ -1,7 +1,15 @@
 import { CATALOG, lineFor } from "./catalog";
 import { distanceM } from "./geo";
 
-export type MapStationPoint = { id: string; name: string; lat: number; lng: number; ids: string[] };
+export type MapStationPoint = {
+  id: string;
+  name: string;
+  lat: number;
+  lng: number;
+  ids: string[];
+  company?: string;
+  line?: string;
+};
 export type MapSelection = { origin: MapStationPoint | null; destination: MapStationPoint };
 const rows = new Map(CATALOG.map((row) => [row.id, row]));
 
@@ -19,7 +27,17 @@ function validatePoint(raw: unknown): MapStationPoint | null {
     const station = lineFor(row.pathId)?.stations[row.lineIndex];
     if (!station || distanceM(station, { lat: point.lat, lng: point.lng }) > 301) return null;
   }
-  return { id: point.id, name: point.name, lat: point.lat, lng: point.lng, ids: [...new Set(point.ids)] };
+  const ids = [...new Set(point.ids)];
+  if (point.company !== undefined || point.line !== undefined) {
+    if (typeof point.company !== "string" || typeof point.line !== "string") return null;
+    const hasLine = ids.some((id) => {
+      const row = rows.get(id);
+      return !!row && row.company === point.company && row.line === point.line;
+    });
+    if (!hasLine) return null;
+    return { id: point.id, name: point.name, lat: point.lat, lng: point.lng, ids, company: point.company, line: point.line };
+  }
+  return { id: point.id, name: point.name, lat: point.lat, lng: point.lng, ids };
 }
 
 export function validateMapSelection(raw: unknown): MapSelection | null {

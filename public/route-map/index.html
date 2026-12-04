@@ -36,6 +36,9 @@
   <footer class="selection">
     <p id="origin-label" hidden></p>
     <strong id="selected-name">點圖上的車站</strong>
+    <label id="destination-line-label" class="destination-line" hidden>落車線
+      <select id="destination-line-chooser" aria-label="選擇落車線"></select>
+    </label>
     <div class="pick-actions"><button type="button" id="pick-origin" disabled>設為起站</button><button type="button" id="pick-destination" class="primary" disabled>選為落車站</button></div>
     <details class="map-more"><summary>更多</summary><label><input type="checkbox" id="show-tracks" checked> 顯示鐵路線</label><a href="./line-browser.html" target="_blank" rel="noopener">單線站序（進階）</a><a href="/data/README.md" target="_blank" rel="noopener">車站資料來源</a></details>
   </footer>

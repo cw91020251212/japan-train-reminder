@@ -129,6 +129,12 @@ export default function TripApp() {
   const [mapGeneral, setMapGeneral] = useState(false);
   const [mapOrigin, setMapOrigin] = useState<MapStationPoint | null>(null);
   const [mapDestination, setMapDestination] = useState<MapStationPoint | null>(null);
+  const mapOriginIds = useMemo(() => mapOrigin
+    ? mapOrigin.ids.filter((id) => {
+        const row = CATALOG.find((station) => station.id === id);
+        return !mapOrigin.line || (!!row && row.company === mapOrigin.company && row.line === mapOrigin.line);
+      })
+    : undefined, [mapOrigin]);
   const journeyTicket = useMemo(() => ocrResult
     ? mapOrigin && !ocrResult.departureStation ? { ...ocrResult, departureStation: mapOrigin.name } : ocrResult
     : mapOrigin ? { ...applyOcrText(""), departureStation: mapOrigin.name } : null, [ocrResult, mapOrigin]);
@@ -206,6 +212,7 @@ export default function TripApp() {
   const nextRows = useMemo(() => (selected ? sameNameRows(selected.name).filter((row) =>
     !mapDestination || mapDestination.ids.includes(row.id)) : []), [selected, mapDestination]);
   const transferChoices = useMemo(() => sharedTransferOptions(riding, selected), [riding, selected]);
+  const chosenTransfer = transferChoices.find((option) => option.station.id === transferStop?.id);
   const secondRows = useMemo(
     () => (secondRiding?.pathId ? stationsOnPath(secondRiding.pathId) : []),
     [secondRiding],
@@ -893,7 +900,9 @@ export default function TripApp() {
 
   function discardTicket() {
     const keptStation = selected ?? (mapDestination
-      ? CATALOG.find((station) => mapDestination.ids.includes(station.id)) ?? null
+      ? CATALOG.find((station) => mapDestination.ids.includes(station.id) &&
+          (!mapDestination.line || (station.company === mapDestination.company && station.line === mapDestination.line)))
+        ?? CATALOG.find((station) => mapDestination.ids.includes(station.id)) ?? null
       : null);
     stopMoving();
     setMode("idle");
@@ -1206,7 +1215,7 @@ export default function TripApp() {
           </div>
         </section>
       )}
-      {journeyTicket && <div ref={journeyPanelRef}><TicketJourneyPanel ticket={journeyTicket} destination={query} source={ocrResult ? "ticket" : "map"} originIds={mapOrigin?.ids} destinationIds={mapDestination?.ids} onDestinationChange={(value) => {
+      {journeyTicket && <div ref={journeyPanelRef}><TicketJourneyPanel ticket={journeyTicket} destination={query} source={ocrResult ? "ticket" : "map"} originIds={mapOriginIds} destinationIds={mapDestination?.ids} onDestinationChange={(value) => {
         setQuery(value);
         setMapDestination(null);
         setOcrExactName(null);
@@ -1454,11 +1463,15 @@ export default function TripApp() {
                         <small>
                           {option.station.company} · {option.station.line} → {selected.company} · {selected.line}
                         </small>
+                        {option.distanceM > 0 && <small>步行約 {Math.round(option.distanceM)} 米</small>}
                         {!option.alertable && <small>這站太近線頭，不能提前 2 站提醒。</small>}
                       </button>
                     ))}
                   </div>
                 </div>
+              )}
+              {transferChoices.length === 0 && (
+                <p className="note" data-auto-transfer="none">這條線與「{selected.line}」沒有交會站。請先在上面選你乘坐的落車線；如果目的站就在這條線上，直接按「目的站就在這條線上」。</p>
               )}
               <p className="note">選一個轉車站。它必須在 {riding.line} 這一段上。</p>
               <div className="results">
@@ -1490,7 +1503,8 @@ export default function TripApp() {
             <>
               {nextLeg && transferStop && (
                 <p className="note" data-auto-transfer="ready">
-                  已自動接好：在 {transferStop.name} 轉 {nextLeg.line}，目的地 {nextLeg.name}。到轉車站前 2 站會提醒。
+                  已自動接好：在 {transferStop.name} 轉 {nextLeg.line}，目的地 {nextLeg.name}。
+                  {chosenTransfer?.alertable ? "到轉車站前 2 站會提醒。" : "轉車站太近線頭，沒有提前 2 站提醒。"}
                 </p>
               )}
               <button

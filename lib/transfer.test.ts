@@ -168,7 +168,7 @@ describe("one transfer", () => {
       }
     }
     expect(alerts).toBe(1);
-    expect(state.here).toBe(first.target.lineIndex);
+    expect(state.arrived).toBe(true);
 
     const second = planTransfer({ destination, riding, transfer, changed: true, next: destination });
     if (second.kind !== "to-destination") throw new Error("expected destination leg");

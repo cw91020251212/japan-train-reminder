@@ -50,3 +50,26 @@
 #search-results button.line-station.active {
   background: #fff3d1;
 }
+
+/* Destination line chooser: shown when the picked point has more than one line. */
+.destination-line {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 6px;
+  color: #4f685e;
+  font-size: 12px;
+  font-weight: 700;
+}
+#destination-line-chooser {
+  min-height: 32px;
+  max-width: 75%;
+  padding: 3px 7px;
+  border: 1px solid #9bb8ab;
+  border-radius: 8px;
+  background: #fff;
+  color: #08715e;
+  font-size: 12px;
+  font-weight: 700;
+}
+.destination-line[hidden] { display: none; }

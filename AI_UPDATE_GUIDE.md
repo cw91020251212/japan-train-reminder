@@ -350,3 +350,46 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 - 截圖：`v14-jp-station-offer.png`、`v14-jp-station-map.png`、`v14-jp-station-nearest.png`、`v14-jp-station-gps-failed.png`、`v14-jp-direction-forward.png`、`v14-jp-direction-reverse.png`、`v14-jp-direction-arrived.png`、`v14-jp-auto-transfer-options.png`、`v14-jp-auto-transfer-ready.png`、`v14-jp-transfer-second-leg.png`、`v14-jp-transfer-entry.png`、`v14-jp-ticket-regression.png`。
 
 部署：Workers `japan-train-reminder-assets` 建立 version 14 `4895ec40-9cb4-4c59-b5e3-0ee33ccf4c99`（deployment `7805f0ff-5037-4eb3-8444-f9f2c648bcef`，100%）。本次只上載 4 個改動資產（3 個 bucket：`/index.txt` MD5 `e775b7cb0fbfb2f48678a0323f43edbb`、`_next/static/chunks/app/page-3856d7e92251e4ff.js` MD5 `c3a8ab83a11e037b4e98aeb74c1e6402`；`/index.html` MD5 `71afbaab6985bcc1b420f20640665647`；`/404.html` MD5 `23908a9a559ec2c7788ccf28dfcdecfd`），其餘 77 個沿用 version 13。正式站以瀏覽器 UA 加 `-L` 核對：`/`、`/index.txt`、`/404.html`、新 page chunk 及 `/hk/` 全部 HTTP 200，前四者 MD5 與本機完全相同；`/hk/` MD5 保持 `e89a692518f9f24d5ed280460e656ec9`，香港檔案未改。正式站 Playwright 重跑新宿站名確認（地圖保留起站、山手線 9 站）、市役所前多站（GPS 最近確認、拒定位列出 8 站）、方向（順行／逆行／回復、進入五反田結束）、自動轉線兩段示範，全部通過，無非 MTR／CORS 的 JS 例外。正式站車票相片「鳥羽→松阪」亦讀出上車站鳥羽、落車站松阪、櫛田提醒、15 站及 GPS 可用，沒有同名站候選。回滾點 version 13 `205fc418-4fde-4f19-b2dc-0d37983921e4`（deployment `da5467c0-124c-45f6-ad8c-12b8c442072f`）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 13 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車、GPS 準確度或所有轉乘組合的保證；轉線只覆蓋目錄中有同名交會站的路線，不是完整轉乘規劃系統。
+
+## 2026-12-04 日本版跨線轉乘：補齊地下鐵路段及地圖落車線（version 15–16）
+
+使用者回報：同一組不同線的起訖站，在「換乘案內」可以用轉線方法到達，但本程式做不到；而且試了多個組合都不成功，不是單一問題。要求助手自行重現，不要只等使用者舉例。
+
+根因（不是單一按鈕問題）：
+- `data/n02-catalog.json` 10,150 筆站線中，原本有 1,263 筆沒有 `pathId`；沒有路段就不能判斷兩條線有沒有交會站，也不能計站序及提醒點。
+- `data/n02-paths.json` 原本只有 767 條路段，完全沒有東京地下鉄、都營、大阪 Metro（南港線以外）、名古屋市、札幌市、横浜市、福岡市、京都市、神戸市、仙台市地下鐵的路段；JR 山手線也只有零碎資料。轉線引擎只認完全同名、步行 ≤800 米、最多兩次轉乘，所以很多實際上可轉的組合被判定「沒有交會站」。
+- 地圖「沿線揀站」在選好起站後，目的地只會沿用起站那條線；跨線目的地雖然搜尋得到，但沒有落車線可選，會用目錄第一條線，於是接駁到錯的線。
+
+資料修正（`data/n02-paths.json`、`data/n02-catalog.json`、`public/data/lines.json`、`public/data/stations.json`）：
+- 由「鉄道駅LOD」（https://uedayou.net/jrslod/，國土數值情報 N02）匯入 45 條新路段（`x9000`–`x9044`）：42 條地下鐵（仙台、名古屋、大阪、札幌、東京地下鉄、都營、横浜、神戸、福岡、京都）＋JR 山手線完整 30 站＋京都市烏丸線、東西線。新路段有 `source:"鉄道駅LOD"`、`sourceLine`，站名與目錄同名線完全吻合。
+- 路段總數 812 條；目錄 738 筆補上 `pathId`，仍有 538 筆沒有路段（主要是 JR 各線未完整覆蓋）。目錄 49 筆由舊路段更新到新路段（山手線 25 筆＋京都 24 筆）。
+- 銀座線 `x9022` 已反轉為浅草→渋谷，與目錄站序一致。
+
+轉線邏輯（`lib/transfer-options.ts`、`lib/transfer-options.test.ts`）：
+- `TRANSFER_GROUP` 轉乘別名：大阪／梅田／大阪梅田／東梅田／西梅田；難波／大阪難波／なんば；新宿／新宿西口；名古屋／名鉄名古屋；三宮／神戸三宮／三ノ宮。別名站仍要求實際步行 ≤800 米。
+- `distanceM` 改為實際步行距離；`alertable` 改為 `(station.lineIndex ?? 0) >= 2`，只決定能否提前 2 站提醒，不阻止選站。
+- 新增測試：大阪站↔梅田、京都烏丸線→東西線、新宿山手線→東京丸ノ内線等，連同原有測試共 8 項。
+
+地圖選站（`public/route-map/map-picker.js`、`public/route-map/index.html`、`public/route-map/map-picker.css`、`components/TripApp.tsx`、`lib/map-selection.ts`）：
+- 選起站前（`purpose=origin`）揀站即顯示該站路線 `#line-chooser`；切線時若已選站仍在線上就保留，不再把確認起站掣變成 disabled；`pick-origin` 記錄 `originRoute`。
+- 起站確認後，目的地若屬於多條線，新增 `#destination-line-chooser`「落車線」選單；可選名古屋本線、丸ノ内線等，`pick-destination` 回傳 `{...point, company, line}`。`lib/map-selection.ts` 會驗證該路線確實屬於該站。
+- 搜尋結果顯示該站所有路線名；`TripApp` 新增 `mapOriginIds`，車票／地圖行程只按起站所選路線篩選；`discardTicket` 改用 `mapDestination.company/line` 找回正確落車線，不再用目錄第一條。
+- 無交會站時顯示 `[data-auto-transfer="none"]`：「這條線與「X」沒有交會站。請先在上面選你乘坐的落車線…」；自動接駁按鈕顯示步行距離及「到轉車站前 2 站會提醒」或「轉車站太近線頭，沒有提前 2 站提醒」。
+
+驗收（本機 `npm test -- --run` 21 檔 213 項全過；`npx tsc --noEmit` 無錯；`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔）：
+- 正式站 Playwright（430×932、zh-HK）4 個地圖跨線組合全過：大阪環状線→1号線(御堂筋線)（大阪 154 米）、京都烏丸線→東西線（烏丸御池 66 米）、横浜根岸線→みなとみらい21線（横浜 115 米，太近線頭提示正確）、名古屋東山線→名古屋本線（名古屋 131 米）。
+- 地圖「名古屋東山線→金山（名古屋本線）」流程：起站選名古屋東山線，目的地金山用新的落車線選單指名古屋本線，按「改用轉線設定」後自動接駁「名古屋 轉 名古屋本線」，全程無 JS 例外。
+- 文字轉線 10 個不同地區組合全過：札幌南北線→東西線（大通 17 米）、仙台南北線→東西線（仙台 24 米）、福岡空港線→七隈線（博多 213 米）、神戸西神線→海岸線（新長田 208 米，太近線頭提示正確）、大阪御堂筋線→四つ橋線（梅田 451 米，另有本町 358 米、難波 247 米、大国町）、大阪御堂筋線→中央線（本町 226 米）、名古屋東山線→名古屋本線（名古屋 131 米）、東京半蔵門線→副都心線（渋谷 141 米，太近線頭提示正確）、東京山手線→丸ノ内線（新宿 307 米）、横浜根岸線→みなとみらい21線（横浜 115 米）。
+- 新宿中央線→東京丸ノ内線文字流程：新宿 262 米，太近線頭提示正確；車票相片「鳥羽→松阪」回歸：上車站鳥羽、落車站松阪、櫛田提醒、15 站、GPS 可用、無 JS 例外。
+- 截圖：`v15-大阪環状線-御堂筋線.png`、`v15-京都烏丸線-東西線.png`、`v15-横浜根岸線-みなとみらい.png`、`v15-名古屋東山線-名古屋本線.png`、`v15-map-crossline-nagoya.png`、`v15-shinjuku-text.png`、`v15-ticket-regression.png`，以及 `v15-prod-*.png` 多地區截圖。
+
+部署：
+- Workers `japan-train-reminder-assets` 先建立 version 15 `b327e705-d8dc-4961-b184-58345ea66954`（deployment `ea60a355-2c1b-4d89-a458-9daec9d84752`，100%），上載 10 個資產（3 個 bucket）；其後建立 version 16 `22b074c3-5220-4bb1-b034-57b4ddeca37b`（deployment `d2082ec9-776d-442f-98cd-78de59a63c84`，100%），上載 7 個改動資產（3 個 bucket：`/route-map/index.html` MD5 `421a990f06ff99a92dd18aec6d2bbf45`、`/index.html` `22f41ee921bdf6c65ed9ed8134d34f70`、`_next/static/chunks/app/page-03c3d3b6ebf1cb81.js` `e0101d8bd7743da494b99fdccb385381`；`/index.txt` `fbf86e3614d9cd36556d48e8c16917fa`、`/404.html` `81bf836ebbff6d29a73f4b3a7857ab88`；`/route-map/map-picker.css` `ba97cb1164c17d6647c834148cc844a7`、`/route-map/map-picker.js` `80326fefb92e167b99c656a447cbf7c1`）。
+- 正式站以瀏覽器 UA 加 `-L` 核對：上述 7 個資產及 `/data/lines.json`、`/data/stations.json` 全部 HTTP 200，MD5 與本機完全相同；`/hk/` MD5 保持 `e89a692518f9f24d5ed280460e656ec9`，香港檔案未改。
+- 回滾點：version 15 `b327e705-d8dc-4961-b184-58345ea66954`（deployment `ea60a355-2c1b-4d89-a458-9daec9d84752`）、version 14 `4895ec40-9cb4-4c59-b5e3-0ee33ccf4c99`（deployment `7805f0ff-5037-4eb3-8444-f9f2c648bcef`）、version 13 `205fc418-4fde-4f19-b2dc-0d37983921e4`（deployment `da5467c0-124c-45f6-ad8c-12b8c442072f`）。Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+已知限制：
+- 仍有 538 筆目錄站線沒有 `pathId`，主要是 JR 各線未完整覆蓋；沒有路段的路線不能自動接駁，不是所有「換乘案內」組合都已覆蓋。
+- 這不是完整轉乘規劃系統：只處理目錄中有連續路段、站名／別名相符、步行 ≤800 米的交會站；不計車費、班次、月台、閘內外轉乘或步行通道。
+- 地圖同名站 300 米內會合併為一點；同名但實際距離較遠的站（例如新宿部分路線）仍是多個搜尋結果，需看搜尋結果的路線名揀正確點。
+- 轉車站太近線頭時只能照樣開始，不會假裝有提前 2 站提醒；畫面上會明示。

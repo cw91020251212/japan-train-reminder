@@ -1,5 +1,31 @@
-import { lineFor, stationsOnPath, startMode, type CatalogStation } from "./catalog";
+import { lineFor, stationsOnPath, type CatalogStation } from "./catalog";
 import { distanceM } from "./geo";
+
+/**
+ * Different operators often give the same interchange complex different names.
+ * Only list pairs that are genuinely walkable; the 800 m check still applies.
+ */
+const TRANSFER_GROUP: Record<string, string> = {
+  "大阪": "梅田",
+  "梅田": "梅田",
+  "大阪梅田": "梅田",
+  "東梅田": "梅田",
+  "西梅田": "梅田",
+  "難波": "難波",
+  "大阪難波": "難波",
+  "なんば": "難波",
+  "新宿": "新宿",
+  "新宿西口": "新宿",
+  "名古屋": "名古屋",
+  "名鉄名古屋": "名古屋",
+  "三宮": "三宮",
+  "神戸三宮": "神戸三宮",
+  "三ノ宮": "三宮",
+};
+
+function transferGroup(name: string): string {
+  return TRANSFER_GROUP[name] ?? name;
+}
 
 export type SharedTransferOption = {
   /** Station on the line the user is riding now. */
@@ -31,20 +57,23 @@ export function sharedTransferOptions(
   const options: SharedTransferOption[] = [];
   for (const station of stationsOnPath(riding.pathId)) {
     if (station.name === destination.name || !station.pathId) continue;
-    const matches = destinationRows.filter((row) => {
-      if (row.name !== station.name) return false;
-      const a = lineFor(station.pathId!)?.stations[station.lineIndex ?? -1];
-      const b = lineFor(row.pathId!)?.stations[row.lineIndex ?? -1];
-      return !!a && !!b && distanceM(a, b) <= maxWalkM;
-    });
+    const matches = destinationRows
+      .filter((row) => row.name === station.name || transferGroup(row.name) === transferGroup(station.name))
+      .map((row) => {
+        const a = lineFor(station.pathId!)?.stations[station.lineIndex ?? -1];
+        const b = lineFor(row.pathId!)?.stations[row.lineIndex ?? -1];
+        return { row, distance: a && b ? distanceM(a, b) : Infinity };
+      })
+      .filter(({ distance }) => distance <= maxWalkM);
     if (!matches.length) continue;
+    const nearest = matches.reduce((best, item) => item.distance < best.distance ? item : best);
     options.push({
       station,
       next: destination,
       company: station.company,
       line: station.line,
-      distanceM: 0,
-      alertable: startMode(station) !== "blocked",
+      distanceM: nearest.distance,
+      alertable: (station.lineIndex ?? 0) >= 2,
     });
   }
   return options;

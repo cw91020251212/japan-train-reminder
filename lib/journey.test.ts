@@ -103,6 +103,24 @@ describe("ticket journey proposals", () => {
     expect(proposeTicketJourneys(ticket("品川", "青梅", null)).reason).toBe("coverage-unavailable");
   });
 
+  it("connects 鳥羽 to 松阪 through the same-company 鳥羽線 and 山田線 without asking which 松阪", () => {
+    const proposal = proposeTicketJourneys(ticket("鳥羽", "松阪", null));
+    expect(proposal.reason).toBeNull();
+    expect(proposal.options).toHaveLength(1);
+    const selected = proposal.options[0];
+    expect(selected.origin).toMatchObject({ name: "鳥羽", company: "近畿日本鉄道", line: "鳥羽線" });
+    expect(selected.destination).toMatchObject({ name: "松阪", company: "近畿日本鉄道", line: "山田線" });
+    expect(selected.pathIds).toEqual(["p171", "p150"]);
+    expect(selected.rows.map((row) => row.name)).toEqual([
+      "鳥羽", "池の浦", "朝熊", "五十鈴川", "宇治山田", "伊勢市", "宮町", "小俣",
+      "明野", "明星", "斎宮", "漕代", "櫛田", "東松阪", "松阪",
+    ]);
+    const built = buildTicketJourney(selected, { allStops: true })!;
+    expect(built).toMatchObject({ destinationIndex: 14, triggerIndex: 12, startMode: "warn" });
+    expect(built.line.stations[built.triggerIndex].name).toBe("櫛田");
+    expect(built.line.stations.map((station) => station.name)).toContain("宇治山田");
+  });
+
   it.each(["こだま663号", "KODAMA 663", "ひかり 501号", "HIKARI 501", "のぞみ 1号", "NOZOMI 1"])("filters complete service %s to its route family", (service) => {
     const proposal = proposeTicketJourneys(ticket("東京", "名古屋", service));
     expect(proposal.reason).toBeNull();

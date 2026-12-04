@@ -12,6 +12,8 @@ export type JourneyOption = {
   direction: "forward" | "reverse";
   officialStops: string[] | null;
   serviceName: string | null;
+  /** Same-company path chain; absent means the origin path only. */
+  pathIds?: string[];
 };
 
 export type JourneyProposal = {
@@ -43,6 +45,142 @@ const NOZOMI = new Set(["東京", "品川", "新横浜", "名古屋", "京都", 
 const SHINKANSEN_LINES = new Set(["東海道新幹線", "山陽新幹線"]);
 const originalById = new Map(CATALOG.map((row) => [row.id, row]));
 const LEAD_STOPS = 2;
+
+type ChainPart = { line: LineGeom; rows: CatalogStation[] };
+type EndpointRef = { pathId: string; index: number };
+
+const PATH_IDS_BY_COMPANY = (() => {
+  const map = new Map<string, Set<string>>();
+  for (const row of CATALOG) {
+    if (!row.pathId) continue;
+    const paths = map.get(row.company) ?? new Set<string>();
+    paths.add(row.pathId);
+    map.set(row.company, paths);
+  }
+  return map;
+})();
+
+const ENDPOINTS_BY_NAME = (() => {
+  const map = new Map<string, EndpointRef[]>();
+  for (const paths of PATH_IDS_BY_COMPANY.values()) {
+    for (const pathId of paths) {
+      const rows = stationsOnPath(pathId);
+      if (rows.length < 2) continue;
+      for (const index of [0, rows.length - 1]) {
+        const refs = map.get(rows[index].name) ?? [];
+        refs.push({ pathId, index });
+        map.set(rows[index].name, refs);
+      }
+    }
+  }
+  return map;
+})();
+
+function sharedEndpointName(a: CatalogStation[], b: CatalogStation[]): string | null {
+  if (!a.length || !b.length) return null;
+  const aNames = new Set([a[0].name, a[a.length - 1].name]);
+  const common = [...new Set([b[0].name, b[b.length - 1].name].filter((name) => aNames.has(name)))];
+  return common.length === 1 ? common[0] : null;
+}
+
+/** Find a short chain of same-company paths that meet at shared terminal stations. */
+function findPathChain(origin: CatalogStation, destination: CatalogStation): string[] | null {
+  if (!origin.pathId || !destination.pathId || origin.pathId === destination.pathId ||
+      origin.company !== destination.company) return null;
+  const allowed = PATH_IDS_BY_COMPANY.get(origin.company);
+  if (!allowed || !allowed.has(destination.pathId)) return null;
+  const queue: string[][] = [[origin.pathId]];
+  const seen = new Set<string>([origin.pathId]);
+  while (queue.length) {
+    const chain = queue.shift()!;
+    if (chain.length >= 4) continue;
+    const pathId = chain[chain.length - 1];
+    const rows = stationsOnPath(pathId);
+    if (rows.length < 2) continue;
+    for (const index of [0, rows.length - 1]) {
+      for (const ref of ENDPOINTS_BY_NAME.get(rows[index].name) ?? []) {
+        if (ref.pathId === pathId || chain.includes(ref.pathId) || !allowed.has(ref.pathId)) continue;
+        const next = [...chain, ref.pathId];
+        if (ref.pathId === destination.pathId) return next;
+        if (!seen.has(ref.pathId)) {
+          seen.add(ref.pathId);
+          queue.push(next);
+        }
+      }
+    }
+  }
+  return null;
+}
+
+function optionFromChain(chain: string[], origin: CatalogStation, destination: CatalogStation,
+  serviceName: string | null): JourneyOption | null {
+  const parts: ChainPart[] = [];
+  let entryIndex: number | null = origin.lineIndex;
+  for (let i = 0; i < chain.length; i++) {
+    const pathId = chain[i];
+    const rows = stationsOnPath(pathId);
+    const source = lineFor(pathId);
+    if (!rows.length || !source || rows.length !== source.stations.length) return null;
+    const entry = entryIndex;
+    if (entry === null || entry < 0 || entry >= rows.length) return null;
+    let exitIndex: number;
+    if (i === chain.length - 1) {
+      exitIndex = destination.lineIndex ?? -1;
+    } else {
+      const shared = sharedEndpointName(rows, stationsOnPath(chain[i + 1]));
+      if (!shared) return null;
+      exitIndex = rows.findIndex((row, index) => (index === 0 || index === rows.length - 1) && row.name === shared);
+    }
+    if (exitIndex < 0 || exitIndex === entry) return null;
+    if (i === 0 && rows[entry].id !== origin.id) return null;
+    if (i === chain.length - 1 && rows[exitIndex].id !== destination.id) return null;
+    const indices: number[] = [];
+    const sign = exitIndex > entry ? 1 : -1;
+    for (let index = entry; ; index += sign) {
+      indices.push(index);
+      if (index === exitIndex) break;
+    }
+    const line = selectGeometry(source, indices);
+    if (!line) return null;
+    parts.push({ line, rows: indices.map((index) => ({ ...rows[index], lineIndex: index })) });
+    if (i < chain.length - 1) {
+      const nextRows = stationsOnPath(chain[i + 1]);
+      const shared = sharedEndpointName(rows, nextRows);
+      if (!shared) return null;
+      entryIndex = nextRows.findIndex((row, index) =>
+        (index === 0 || index === nextRows.length - 1) && row.name === shared);
+      if (entryIndex < 0) return null;
+    }
+  }
+  if (!parts.length) return null;
+  const first = parts[0];
+  const baseLine: LineGeom = {
+    stations: [...first.line.stations],
+    chainageM: [...first.line.chainageM],
+    radiusM: [...first.line.radiusM],
+    gapSeconds: [...first.line.gapSeconds],
+    vertices: first.line.vertices ? [...first.line.vertices] : undefined,
+  };
+  const rows = [...first.rows];
+  for (const part of parts.slice(1)) {
+    const offset = baseLine.chainageM[baseLine.chainageM.length - 1];
+    baseLine.stations.push(...part.line.stations.slice(1));
+    baseLine.chainageM.push(...part.line.chainageM.slice(1).map((value) => value + offset));
+    baseLine.radiusM.push(...part.line.radiusM.slice(1));
+    baseLine.gapSeconds.push(...part.line.gapSeconds);
+    if (baseLine.vertices && part.line.vertices) {
+      baseLine.vertices.push(...part.line.vertices.slice(1).map((vertex) => ({ ...vertex, alongM: vertex.alongM + offset })));
+    } else {
+      baseLine.vertices = undefined;
+    }
+    rows.push(...part.rows.slice(1));
+  }
+  return {
+    key: `chain:${origin.id}->${destination.id}`,
+    origin: { ...origin }, destination: { ...destination }, baseLine, rows,
+    direction: "forward", officialStops: null, serviceName, pathIds: chain,
+  };
+}
 
 function serviceFamily(name: string | null): "kodama" | "hikari" | "nozomi" | null {
   // A complete train name only: OCR fragments, prose and fares never identify a service.
@@ -153,6 +291,23 @@ export function proposeTicketJourneys(ticket: OcrMatch, destinationOverride?: st
       });
     }
   }
+  if (!proposal.options.length) {
+    outer: for (const origin of searchStationsExact(originName)) {
+      if (identity?.originIds && !identity.originIds.includes(origin.id)) continue;
+      if (!origin.pathId || origin.lineIndex === null) continue;
+      for (const destination of searchStationsExact(destinationName)) {
+        if (identity?.destinationIds && !identity.destinationIds.includes(destination.id)) continue;
+        if (!destination.pathId || destination.lineIndex === null || destination.pathId === origin.pathId) continue;
+        const chain = findPathChain(origin, destination);
+        if (!chain) continue;
+        const connected = optionFromChain(chain, origin, destination, serviceName);
+        if (connected) {
+          proposal.options.push(connected);
+          break outer;
+        }
+      }
+    }
+  }
   if (!proposal.options.length) proposal.reason = serviceDoesNotStop ? "service-does-not-stop" : "coverage-unavailable";
   return proposal;
 }
@@ -175,10 +330,11 @@ export function buildTicketJourney(
   // Evaluate ORIGINAL geometry grades over the whole corridor, even at skipped calls.
   // A reverse journey's destination may have raw index 0 or 1: that is not a GPS failure.
   let startMode: TicketJourney["startMode"] = "auto";
+  const pathIds = option.pathIds ?? (option.origin.pathId ? [option.origin.pathId] : []);
   for (const row of option.rows) {
     const original = originalById.get(row.id);
     if (!original || original.pathId === null || original.lineIndex === null ||
-        original.pathId !== option.origin.pathId || original.company !== option.origin.company || original.line !== option.origin.line ||
+        !pathIds.includes(original.pathId) || original.company !== option.origin.company ||
         original.grade === "C" ||
         !(original.grade === "A" && original.reason === "auto" && original.rideable ||
           original.grade === "B" && (original.reason === "dense" || original.reason === "parallel"))) {

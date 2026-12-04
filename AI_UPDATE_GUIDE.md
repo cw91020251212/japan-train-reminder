@@ -252,3 +252,27 @@ CSS：`.journey-stations` 為三欄 grid、淺綠底框；`.journey-station-labe
 驗收：`npm test` 192 項（19 檔）全過、`npx tsc --noEmit` 無錯、`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。本地及正式站以 Playwright geolocation mock 實測：主頁香港入口到 `/hk/`；太和確認後進度顯示 `TWO:gps`；由太和跳到荃灣顯示 2 GPS 確認、16 推算及終點提示；由太和經大窩口到荃灣則觸發 `pre-TSW` 及 `destination-TSW`；390px 及 320px 均無橫向溢出；全網圖 98 個站點、viewBox 正常；頁尾返回主站成功。正式站 81/81 資產 GET 200，大小及 MD5 與本機 manifest 完全相同；日本車票相片「鳥羽→松阪」OCR 回歸仍讀出上車站鳥羽、落車站松阪，無 JS 例外。MTR 官方預計時間 API 在瀏覽器有 CORS 限制，頁面顯示「暫未能取得」，不影響 GPS 及提示；背景／鎖屏定位仍受瀏覽器限制，不能保證。
 
 部署：Workers `japan-train-reminder-assets` 建立 version 9 `26112087-dc18-4dc4-8537-063ff864cfa0`（deployment `6bd47345-3f34-4c0c-8f8c-951baae22afa`，100%）。本次上載 10 個新／改動資產（3 個 bucket：`/hk/manifest.json`、`/index.html`、`/hk/icon-192.png`、`/hk/icon-512.png`；`/hk/sw.js`、`/404.html`、`/hk/index.html`；`/index.txt`、`/hk/mtr-network.js`、`_next/static/chunks/app/page-5e99bc78cd598045.js`），其餘 71 個沿用 version 8。回滾點 version 8 `dfc36631-022d-4275-8c9c-4bbc2ed3c7e2`（deployment `b8f6a607-e7b2-4e6f-8abe-bbb5437ecce7`，香港圓點時間軸）及 version 7 `9f3fb8d8-96b8-4999-b4d2-03d9d4e864d0`（大字站名）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 8 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車、背景定位或轉乘可行性保證。
+
+## 2026-12-04 日本版移除必 tick 及同名站自動接駁（version 11）
+
+使用者指出日本版揀好目的地後，仍要 tick 停站確認、平行線確認等多項選項才可啟用提醒，否則「冇反應」；要求既然一定要用就預設好，不應逼人 tick。本輪先移除所有必 tick 閘；驗收車票相片時再發現「鳥羽→松阪」因 3 個同名松阪而仍要人手揀，於是同日加做同公司跨路段自動接駁，讓正確的近鐵松阪自動選中，不再列出不可能的 JR 松阪。
+
+`components/TicketJourneyPanel.tsx`：
+- 非官方停站資料的「我現在坐的是各站停車…」改為預設勾選；文案「預設：這班是各站停車…（如坐特急，提醒可能偏早）」。快速／特急停站明細仍可展開修改，但不再要求「我已核對…」才可開始。
+- 起／到站有多條共同路線時自動預設第一條，顯示「已預設第一條，如不對才選另一條」，不再要求先選。
+- GPS 平行線警告改為純提示「附近有平行線…不需再另作確認」，移除 `warningAccepted` checkbox。
+- `startMode === "blocked"` 時主按鈕直接變成「這段不支援 GPS，改用手動報站」，按一下即以手動開始。
+- `allStops` 預設 true；移除 `customConfirmed` 狀態及相關閘。
+- 已有自動行程時隱藏同名落車站選單；停站依據文案改為「預設各站停車（可展開修改）」。
+- `TripApp.tsx` 移除 `ack`、`transferAck` 及所有 `setAck`／`setTransferAck`；`canRun` 改為 `(starting === "auto" || starting === "warn") && !journeyTicket`；`canManualStart = manualOk`；平行線及未驗證轉乘改為純提示。車票目的地等於主頁輸入時，隱藏主頁重複的同名站候選。
+
+`lib/journey.ts` 新增同公司路徑鏈：只在沒有同一 path 直達選項時，經共用總站把同一公司的連續路段接成一條行程（最多 3 段），合併 stations、chainage、radius、gapSeconds 及 vertices；`JourneyOption.pathIds` 記錄所用路段，`buildTicketJourney` 按整條鏈核對原站等級。第一個實際案例為近鐵鳥羽線（p171）＋山田線（p150）：鳥羽→池の浦→朝熊→五十鈴川→宇治山田→伊勢市→宮町→小俣→明野→明星→斎宮→漕代→櫛田→東松阪→松阪，共 15 站，提醒點櫛田（距松阪 2 站），`startMode` 為 warn，可直接開始。`lib/journey.test.ts` 新增此回歸測試。
+
+驗收：`npm test` 193 項（19 檔）全過、`npx tsc --noEmit` 無錯、`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。正式站 Playwright（390×844、zh-HK、GPS mock）：
+- 「目黒＋山手線」warn 畫面 0 個 checkbox；按「用畫面定位」即開始，顯示「定位提醒中」、現在品川、下一站大崎、目的地目黒、剩餘 3 站。
+- 「新宿」轉乘面板 0 個 checkbox；可直接開始。
+- 車票相片「鳥羽→松阪」：上車站鳥羽、落車站松阪、近鐵鳥羽線、15 站、櫛田提醒；畫面只有已預設的各站停車 checkbox，沒有 3 個同名松阪候選；主按鈕「我已上車，開始這趟提醒」為 primary、非 disabled；按下後顯示「定位提醒中」、剩餘 14 站，0 個 checkbox，無 JS 例外。
+- 香港 `/hk/` 標題「港鐵終點提醒」、開始按鈕及返回主站連結正常；香港檔案本輪未改，version 9 的靜默追蹤驗收仍適用。
+- 正式站 81/81 資產 GET 200，大小及 MD5 與本機完全相同。
+
+部署：Workers `japan-train-reminder-assets` 先建立 version 10 `08387ea1-f646-47cf-a76e-36fd7404f93b`（deployment `c1c1f1e2-5a37-4c55-9f86-a0bed71afdfa`，100%，只移除必 tick，未含同名站接駁），再建立最終 version 11 `a8e94cc3-df60-44bd-9686-4d14bdf28723`（deployment `f9692472-d38b-4e29-9df8-02ea9dc7dd39`，100%）。version 11 只有 4 個改動資產：`/404.html`、`/index.html`、`/index.txt`、`_next/static/chunks/app/page-34851280cc400a84.js`，其餘 77 個沿用 version 10。回滾點 version 10 `08387ea1-f646-47cf-a76e-36fd7404f93b`（deployment `c1c1f1e2-5a37-4c55-9f86-a0bed71afdfa`，無 tick 但未接駁）及 version 9 `26112087-dc18-4dc4-8537-063ff864cfa0`（deployment `6bd47345-3f34-4c0c-8f8c-951baae22afa`，香港自動版）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 10 或 version 9 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車、GPS 準確度或轉乘可行性保證。

@@ -96,9 +96,7 @@ export default function TripApp() {
   const [bannerWarn, setBannerWarn] = useState(false);
   const [hiddenNote, setHiddenNote] = useState<string | null>(null);
   const [gpsMeta, setGpsMeta] = useState<string | null>(null);
-  const [ack, setAck] = useState(false);
   const [transferOn, setTransferOn] = useState(false);
-  const [transferAck, setTransferAck] = useState(false);
   const [rideQuery, setRideQuery] = useState("");
   const [riding, setRiding] = useState<CatalogStation | null>(null);
   const [transferStop, setTransferStop] = useState<CatalogStation | null>(null);
@@ -171,8 +169,9 @@ export default function TripApp() {
   const line = useMemo(() => activeTicketJourney?.line ?? (target?.pathId ? lineFor(target.pathId) : null), [activeTicketJourney, target]);
   const destinationIndex = activeTicketJourney?.destinationIndex ?? target?.lineIndex ?? null;
   const starting = activeTicketJourney?.startMode ?? (target ? startMode(target) : "blocked");
+  const ticketDestinationActive = Boolean(journeyTicket && query.trim() && query.trim() === (journeyTicket.arrivalStation ?? "").trim());
   const hasUnverifiedTransfer = Boolean(transferOn && plan && "target" in plan && plan.kind !== "direct");
-  const canRun = (starting === "auto" || (starting === "warn" && ack)) && (!hasUnverifiedTransfer || transferAck) && !journeyTicket;
+  const canRun = (starting === "auto" || starting === "warn") && !journeyTicket;
   const manualRows = useMemo(
     () => activeTicketJourney?.rows ?? (target && isManualReason(target.reason) ? manualStations(CATALOG, target) : []),
     [activeTicketJourney, target],
@@ -182,7 +181,7 @@ export default function TripApp() {
     (!!activeTicketJourney || (!!target && isManualReason(target.reason))) &&
     destinationIndex !== null &&
     canManualDestination(destinationIndex, manualRows.length, LEAD);
-  const canManualStart = manualOk && (!hasUnverifiedTransfer || transferAck);
+  const canManualStart = manualOk;
   const legKind = plan?.kind === "to-transfer" || plan?.kind === "to-second-transfer" ? "transfer" : "destination";
   const rideResults = useMemo(() => searchStations(rideQuery), [rideQuery]);
   const secondResults = useMemo(() => searchStations(secondQuery), [secondQuery]);
@@ -208,8 +207,6 @@ export default function TripApp() {
     setSecondRiding(null);
     setSecondStop(null);
     setChangedAgain(false);
-    setAck(false);
-    setTransferAck(false);
   }
   const triggerIndex = destinationIndex !== null && destinationIndex >= LEAD ? destinationIndex - LEAD : null;
   const passIndex = line ? nextPassedIndex(matcher, line.stations.length) : null;
@@ -768,7 +765,6 @@ export default function TripApp() {
     clearTransfer();
     setSelected(journey.option.destination);
     setActiveTicketJourney(journey);
-    setAck(kind === "gps");
     setBanner(null);
     setHiddenNote(null);
     lineRef.current = journey.line;
@@ -836,7 +832,6 @@ export default function TripApp() {
     setCover(null);
     setCoverNow(0);
     setScreenSaverOpen(false);
-    setAck(false);
     clearTransfer();
     resetManual();
     resetMatcher();
@@ -1125,8 +1120,8 @@ export default function TripApp() {
       {target && starting === "blocked" && target.grade === "C" && isManualReason(target.reason) && !manualOk && (
         <p className="note">這段不用定位。這站往回數不到 2 站，不能提前 2 站提醒。</p>
       )}
-      {target && starting === "blocked" && target.grade === "C" && isManualReason(target.reason) && manualOk && hasUnverifiedTransfer && !transferAck && (
-        <p className="note">開始手動行程前，請先確認轉乘位置和下一段路線。</p>
+      {target && starting === "blocked" && target.grade === "C" && isManualReason(target.reason) && manualOk && hasUnverifiedTransfer && (
+        <p className="note">轉乘位置未經程式驗證；仍可開始，請自行核對下一段路線。</p>
       )}
       {target && starting === "blocked" && target.grade === "C" && !isManualReason(target.reason) && (
         <p className="note">{REASON_LABEL[target.reason]}。這筆仍在目錄裡，不能開始。</p>
@@ -1137,18 +1132,10 @@ export default function TripApp() {
       {starting === "warn" && (
         <div className="banner warn">
           <p>這段站距短，或跟別的線靠得很近。定位可能對到旁邊的路線，提醒可能響錯。</p>
-          <label className="ack">
-            <input
-              type="checkbox"
-              name="ack-ambiguous"
-              checked={ack}
-              onChange={(event) => setAck(event.target.checked)}
-            />
-            <span>我看過了：定位可能不准，仍要提前 2 站提醒</span>
-          </label>
+          <p className="note tight">不需要再確認；仍可開始，如定位報錯站請改用手動報站。</p>
         </div>
       )}
-      {(!mapDestination || mapGeneral) && <div className="results">
+      {(!mapDestination || mapGeneral) && !ticketDestinationActive && <div className="results">
         {results.map((station) => (
           <button
             key={station.id}
@@ -1180,7 +1167,7 @@ export default function TripApp() {
         </p>
       )}
       {ocrLines && <p className="note">票面列車「{ocrResult?.trainName}」已將候選收窄至東海道／山陽新幹線；仍要你點選核對，不會自動啟動。</p>}
-      {ocrExactName && results.length > 1 && (
+      {ocrExactName && results.length > 1 && !ticketDestinationActive && (
         <p className="note">目錄中有 {results.length} 筆完全同名站，請核對公司與路線；程式不會替你猜其中一筆。</p>
       )}
       {!ocrExactName && stationSearchHasMore(query) && (
@@ -1210,14 +1197,7 @@ export default function TripApp() {
           <p className="photo-label">最多轉兩次</p>
           <p className="note tight">選目前路線與轉車站，再核對站內轉乘及下一段路線。</p>
           {hasUnverifiedTransfer && (
-            <label className="ack">
-              <input
-                type="checkbox"
-                checked={transferAck}
-                onChange={(event) => setTransferAck(event.target.checked)}
-              />
-              <span>我已核對轉乘位置與下一段路線</span>
-            </label>
+            <p className="note tight">轉乘位置未經程式驗證；仍可開始，請自行核對下一段路線。</p>
           )}
           {!changed && (
             <>
@@ -1244,8 +1224,6 @@ export default function TripApp() {
                       setSecondRiding(null);
                       setSecondStop(null);
                       setChangedAgain(false);
-                      setAck(false);
-                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}
@@ -1277,8 +1255,6 @@ export default function TripApp() {
                       stopMoving();
                       setMode("idle");
                       setTransferStop(station);
-                      setAck(false);
-                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}
@@ -1302,8 +1278,6 @@ export default function TripApp() {
                 setMode("idle");
                 setChanged(true);
                 setNextLeg(null);
-                setAck(false);
-                setTransferAck(false);
                 resetMatcher();
                 setBanner(null);
               }}
@@ -1326,8 +1300,6 @@ export default function TripApp() {
                   setSecondStop(null);
                   setChangedAgain(false);
                   setNextLeg(null);
-                  setAck(false);
-                  setTransferAck(false);
                   resetMatcher();
                   setBanner(null);
                 }}
@@ -1344,8 +1316,6 @@ export default function TripApp() {
                       stopMoving();
                       setMode("idle");
                       if (!mapDestination || mapDestination.ids.includes(station.id)) setNextLeg(station);
-                      setAck(false);
-                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}
@@ -1382,8 +1352,6 @@ export default function TripApp() {
                       setMode("idle");
                       setSecondRiding(station);
                       setSecondStop(null);
-                      setAck(false);
-                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}
@@ -1415,8 +1383,6 @@ export default function TripApp() {
                       stopMoving();
                       setMode("idle");
                       setSecondStop(station);
-                      setAck(false);
-                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}
@@ -1445,8 +1411,6 @@ export default function TripApp() {
                   setMode("idle");
                   setChangedAgain(true);
                   setNextLeg(null);
-                  setAck(false);
-                  setTransferAck(false);
                   resetMatcher();
                   setBanner(null);
                 }}
@@ -1468,8 +1432,6 @@ export default function TripApp() {
                       stopMoving();
                       setMode("idle");
                       if (!mapDestination || mapDestination.ids.includes(station.id)) setNextLeg(station);
-                      setAck(false);
-                      setTransferAck(false);
                       resetMatcher();
                       setBanner(null);
                     }}

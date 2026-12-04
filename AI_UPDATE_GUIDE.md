@@ -393,3 +393,35 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 - 這不是完整轉乘規劃系統：只處理目錄中有連續路段、站名／別名相符、步行 ≤800 米的交會站；不計車費、班次、月台、閘內外轉乘或步行通道。
 - 地圖同名站 300 米內會合併為一點；同名但實際距離較遠的站（例如新宿部分路線）仍是多個搜尋結果，需看搜尋結果的路線名揀正確點。
 - 轉車站太近線頭時只能照樣開始，不會假裝有提前 2 站提醒；畫面上會明示。
+
+## 2026-12-04 日本版地圖：停止把轉乘用車站連線畫成軌道（version 17）
+
+使用者回報：地圖跟之前不同，之前仍可看到路徑，現在很亂，把車站用直線連在一起，質疑是否故意改差。
+
+根因（不是地圖底圖或 Leaflet 設定被改）：
+- version 15 為跨線轉乘補入 45 條「鉄道駅LOD」路段（`x9000`–`x9044`：42 條地下鐵＋JR 山手線＋京都市烏丸線、東西線）。這些路段的 `vertices` 只有各站座標，站數等於頂點數，沒有真實軌道折線。
+- `buildMapData` 原本把所有有 2 個以上頂點的路段加入 `tracks`，於是這 45 條路段被逐站直線連起，疊在原本 767 條國土數值情報 N02 真實軌道上，造成大量直線和雜亂。原有 767 條路段的 `source` 為 `null`，幾何正常，不是問題來源。
+- 路線索引 `routes`／`routesByPoint` 本身正常，轉乘功能沒有壞；問題只在「畫在地圖上的軌道」多了合成直線。
+
+修正（`public/route-map/map-data.js`、`lib/map-data.test.ts`）：
+- `RailwayLine` 型別加入 `source?: string`。
+- `buildMapData` 只在 `latlngs.length >= 2 && line.source !== "鉄道駅LOD"` 時加入 `tracks`；45 條路段仍完整保留在 `routes` 及站點索引，供轉乘計算使用，只是不再畫線。
+- 新增測試「omits synthetic station-to-station tracks from imported transfer routes」：同一組站同時有 imported（`source:"鉄道駅LOD"`）及 actual 路段時，`tracks` 只有 actual，`routes` 仍有 imported 及 actual。
+
+驗收（本機及正式站）：
+- `npx vitest run lib/map-data.test.ts`：25 項全過；`npm test -- --run`：21 檔 214 項全過；`npx tsc --noEmit` 無錯。
+- `JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。以 node 直接 import `buildMapData` 核對：lines 812、tracks 767、points 8690、routes 809；即 45 條合成路段已不再產生軌道，路線索引不變。
+- 本機 4176 預覽及正式站 Playwright（430×932）東京、大阪地圖：底圖、站點正常，沒有新增直線雜亂；隱藏底圖後仍見 767 條真實軌道，canvas 有軌道像素。
+- 正式站 version 17 重跑 5 個跨線地圖組合全過：大阪環状線→1号線(御堂筋線)（大阪 154 米）、京都烏丸線→東西線（烏丸御池 66 米）、新宿中央線→東京丸ノ内線（新宿 262 米，太近線頭提示正確；丸ノ内線正是新補 45 條之一，證明不畫線後轉乘仍可用）、横浜根岸線→みなとみらい21線（横浜 115 米，太近線頭提示正確）、名古屋東山線→名古屋本線（名古屋 131 米）。全部無非 MTR／CORS 的 JS 例外。
+- 截圖：`map-before-v16-東京.png`、`map-zoom-before-v16.png`（修正前直線較多）、`map-fix-東京.png`、`map-fix-大阪.png`、`map-zoom-after-v17.png`、`map-zoom-after-v17-prod.png`（修正後）、`v17-prod-*.png`（5 個正式站轉乘組合）。
+
+部署：
+- 建立 Workers version 17 `40f25b12-6889-487a-a4b6-62ef5b6fc7ea`，deployment `be15d91e-b1e8-4f41-a780-98650a4ff73b`，100%。
+- 上載 4 個改動資產（3 個 bucket）：`/route-map/map-data.js` MD5 `41bd8956c7b54eeb9666133703fc57e5`、`/index.html` `28e9cb023793654cb407d676ede1aba6`、`/index.txt` `7213abe9c46d5ae8b58fc2891e6e1b48`、`/404.html` `61e1218e7a013a7b123cf7a4a7b935dd`。首頁 HTML 只有 Next.js build ID 由 `oYJbROAJGinajmCkY9CLT` 改為 `woDO3wmsis86EaQnZFcUT`，chunk 清單與 page chunk `e0101d8bd7743da494b99fdccb385381` 不變。
+- 正式站以瀏覽器 UA 加 `-L` 核對：上述 4 個資產 HTTP 200，MD5 與本機完全相同；`/data/lines.json` `51388fab8db865f69b56f3a3d6c41f3b`、`/data/stations.json` `fb9cd87eee7df8d7ef4800e051a49559`、page chunk `e0101d8bd7743da494b99fdccb385381` 全部 200；`/hk/` MD5 保持 `e89a692518f9f24d5ed280460e656ec9`，香港檔案未改。
+- 回滾點：version 16 `22b074c3-5220-4bb1-b034-57b4ddeca37b`（deployment `d2082ec9-776d-442f-98cd-78de59a63c84`）、version 15 `b327e705-d8dc-4961-b184-58345ea66954`（deployment `ea60a355-2c1b-4d89-a458-9daec9d84752`）、version 14 `4895ec40-9cb4-4c59-b5e3-0ee33ccf4c99`（deployment `7805f0ff-5037-4eb3-8444-f9f2c648bcef`）。Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+已知限制：
+- 這 45 條「鉄道駅LOD」路段只作轉乘索引，不會在地圖上畫出自己的路線；地圖仍以 N02 真實軌道及 OpenStreetMap 底圖顯示。若日後匯入的路段有真實折線，不應再用 `source` 一刀切排除，應改為檢查頂點是否等於站座標。
+- 地圖同名站 300 米內會合併為一點；同名但實際距離較遠的站仍是多個搜尋結果，需看搜尋結果的路線名揀正確點。
+- 這不是完整轉乘規劃系統：只處理目錄中有連續路段、站名／別名相符、步行 ≤800 米的交會站；不計車費、班次、月台、閘內外轉乘或步行通道。

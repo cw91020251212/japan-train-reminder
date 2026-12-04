@@ -4,7 +4,7 @@
  *
  * @typedef {{lat: number, lng: number}} Coordinate
  * @typedef {{name: string, lat: number, lng: number}} LineStation
- * @typedef {{id: string, company?: string, line?: string, stations: LineStation[], vertices?: number[][]}} RailwayLine
+ * @typedef {{id: string, company?: string, line?: string, source?: string, stations: LineStation[], vertices?: number[][]}} RailwayLine
  * @typedef {{id: string, name: string, pathId: string|null, lineIndex: number|null, company?: string, line?: string, grade?: string, reason?: string, rideable?: boolean}} CatalogRow
  * @typedef {{id: string, name: string, lat: number, lng: number, ids: string[]}} MapPoint
  * @typedef {{id: string, latlngs: number[][]}} MapTrack
@@ -45,6 +45,8 @@ export function distanceMeters(a, b) {
  * ids retains all unique identities, including non-rideable/blocked rows.
  * Tracks use only original vertices in their original order, converted from
  * [lng, lat, alongM] to [lat, lng]. No station-to-station fallback is generated.
+ * Imported routes whose geometry is only their station coordinates are used for
+ * routing but omitted from map tracks, so they cannot draw false straight lines.
  *
  * @param {RailwayLine[]} lines
  * @param {CatalogRow[]} catalog
@@ -83,7 +85,7 @@ export function buildMapData(lines, catalog) {
         latlngs.push([vertex[1], vertex[0]]);
       }
     }
-    if (latlngs.length >= 2) tracks.push({ id: line.id, latlngs });
+    if (latlngs.length >= 2 && line.source !== "鉄道駅LOD") tracks.push({ id: line.id, latlngs });
 
     const indexes = identities.get(line.id);
     if (!indexes || !Array.isArray(line.stations)) continue;

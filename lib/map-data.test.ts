@@ -138,6 +138,19 @@ describe("buildMapData", () => {
     expect(tracks).toEqual([{ id: "filtered", latlngs: [[35, 139], [36, 140]] }]);
   });
 
+  it("omits synthetic station-to-station tracks from imported transfer routes", () => {
+    const imported = {
+      ...line("imported", [station("a"), station("b", 36, 140)], [[139, 35, 0], [140, 36, 100]]),
+      source: "鉄道駅LOD",
+    };
+    const actual = line("actual", [station("a"), station("b", 36, 140)], [[139, 35, 0], [139.5, 35.5, 100], [140, 36, 200]]);
+    const catalog = [row("i0", "imported", 0, "a"), row("i1", "imported", 1, "b"),
+      row("a0", "actual", 0, "a"), row("a1", "actual", 1, "b")];
+    const { tracks, routes } = buildMapData([imported, actual], catalog);
+    expect(tracks).toEqual([{ id: "actual", latlngs: [[35, 139], [35.5, 139.5], [36, 140]] }]);
+    expect(routes.map((route: { id: string }) => route.id)).toEqual(["imported", "actual"]);
+  });
+
   it("does not mutate input data and returns independent track arrays", () => {
     const lines = [line("p", [station("中央")], [[139, 35, 0], [140, 36, 100]])];
     const catalog = [row("id", "p", 0, "中央")];

@@ -73,6 +73,15 @@ describe("manual subway and tunnel trips", () => {
     expect(canManualDestination(0, 2, 2)).toBe(false);
   });
 
+  it("offers a manual fallback on a normal line when GPS is unavailable", () => {
+    const shinjuku = searchStations("新宿").find((row) => row.line === "山手線" && row.name === "新宿")!;
+    expect(manualStations(CATALOG, shinjuku)).toEqual([]);
+    const fallback = manualStations(CATALOG, shinjuku, true);
+    expect(fallback.length).toBeGreaterThan(2);
+    expect(fallback.map((stop) => stop.name)).toContain("新宿");
+    expect(fallback.every((stop) => stop.line === shinjuku.line && stop.company === shinjuku.company)).toBe(true);
+  });
+
   it("orders the Ome tunnel and alerts two stops before the end", () => {
     const end = searchStations("宮ノ平").find((row) => row.line === "青梅線");
     expect(end?.reason).toBe("tunnel");

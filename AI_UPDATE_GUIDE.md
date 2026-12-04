@@ -276,3 +276,18 @@ CSS：`.journey-stations` 為三欄 grid、淺綠底框；`.journey-station-labe
 - 正式站 81/81 資產 GET 200，大小及 MD5 與本機完全相同。
 
 部署：Workers `japan-train-reminder-assets` 先建立 version 10 `08387ea1-f646-47cf-a76e-36fd7404f93b`（deployment `c1c1f1e2-5a37-4c55-9f86-a0bed71afdfa`，100%，只移除必 tick，未含同名站接駁），再建立最終 version 11 `a8e94cc3-df60-44bd-9686-4d14bdf28723`（deployment `f9692472-d38b-4e29-9df8-02ea9dc7dd39`，100%）。version 11 只有 4 個改動資產：`/404.html`、`/index.html`、`/index.txt`、`_next/static/chunks/app/page-34851280cc400a84.js`，其餘 77 個沿用 version 10。回滾點 version 10 `08387ea1-f646-47cf-a76e-36fd7404f93b`（deployment `c1c1f1e2-5a37-4c55-9f86-a0bed71afdfa`，無 tick 但未接駁）及 version 9 `26112087-dc18-4dc4-8537-063ff864cfa0`（deployment `6bd47345-3f34-4c0c-8f8c-951baae22afa`，香港自動版）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 10 或 version 9 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車、GPS 準確度或轉乘可行性保證。
+
+## 2026-12-04 日本一般行程 GPS 失敗後可選手動報站（version 12）
+
+version 11 驗收後再測「沒有定位權限」情境，發現一般（非車票）行程雖然顯示「定位被拒絕或失敗。已保留這趟行程，可改用手動報站」，但畫面沒有手動入口；車票行程有「繼續已設定行程：手動報站」，一般行程則只剩示範播放。這不是必 tick 閘，但會令不想開定位或定位失敗的人在最後一步卡住。
+
+`lib/manual.ts` 的 `manualStations` 增加第三個參數 `allowAnyReason = false`；預設行為不變，只有明確傳 `true` 時，才為非地鐵／隧道的一般路線建立手動站清單。`components/TripApp.tsx` 的 `manualRows` 對一般目標改用 `manualStations(CATALOG, target, true)`；`manualOk` 不再要求 `isManualReason`；新增 `manualOffer`，只在單段（`!transferOn`）、非車票、`startMode` 為 auto 或 warn 時，於「已選」卡下顯示「不用定位，手動報站」。按下後直接進入「手動報站中」，列出本段車站供點選，不經任何確認框。轉乘行程不顯示此按鈕，避免只提醒到轉車站而沒有第二段。
+
+驗收：`npm test -- --run` 194 項（19 檔）全過、`npx tsc --noEmit` 無錯、`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。正式站 Playwright（390×844、zh-HK）：
+- 「目黒＋山手線」GPS mock 於品川：畫面 0 個 checkbox，按「用畫面定位」後顯示「定位提醒中」、現在品川、下一站大崎、目的地目黒、剩餘 3 站。
+- 「新宿＋山手線」按「不用定位，手動報站」：按鈕可見且可即按，進入「手動報站中」，列出 9 個本段車站（田端至新宿），可點選，0 個 checkbox。
+- 車票相片「鳥羽→松阪」：15 站、櫛田提醒、上車站鳥羽／落車站松阪大字；「我已上車，開始這趟提醒」即時可用，按下後「定位提醒中」、剩餘 14 站、車票面板收起後 0 個 checkbox。唯一可見的「各站停車」選框已預設勾選，不是必經步驟；15 個快速／特急停站選框收在「快速／特急：核對並選擇這班車的停站」摺疊區內，只作改動。
+- 香港 `/hk/`：標題「港鐵終點提醒」、返回主站連結正常；只有已知 MTR 班次 API CORS 錯誤，沒有其他 JS 例外。香港檔案本輪未改。
+- 正式站 `/` 與 `/hk/` 回應 200，MD5 分別為 `cea9a7359b002c38ddf143d3e6d9b9cd` 及 `e89a692518f9f24d5ed280460e656ec9`；`/index.txt` 及新 page chunk 的 MD5 與本機相同。
+
+部署：Workers `japan-train-reminder-assets` 建立 version 12 `f239b204-58d0-4dba-99c2-e6e8331a7daf`（deployment `ae805f0c-29e0-498c-b9dc-7faa35e3d075`，100%）。本次上載 4 個資產（3 個 bucket：`/index.txt`、`_next/static/chunks/app/page-fe09ea69a3e466c3.js`；`/index.html`；`/404.html`），其餘 77 個沿用 version 11。回滾點 version 11 `a8e94cc3-df60-44bd-9686-4d14bdf28723`（deployment `f9692472-d38b-4e29-9df8-02ea9dc7dd39`，無 tick＋同名站接駁）及 version 10 `08387ea1-f646-47cf-a76e-36fd7404f93b`（deployment `c1c1f1e2-5a37-4c55-9f86-a0bed71afdfa`）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 11 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車、GPS 準確度或轉乘可行性保證。

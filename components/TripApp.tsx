@@ -173,15 +173,16 @@ export default function TripApp() {
   const hasUnverifiedTransfer = Boolean(transferOn && plan && "target" in plan && plan.kind !== "direct");
   const canRun = (starting === "auto" || starting === "warn") && !journeyTicket;
   const manualRows = useMemo(
-    () => activeTicketJourney?.rows ?? (target && isManualReason(target.reason) ? manualStations(CATALOG, target) : []),
+    () => activeTicketJourney?.rows ?? (target ? manualStations(CATALOG, target, true) : []),
     [activeTicketJourney, target],
   );
   const manualNames = manualRows.map((stop) => stop.name);
   const manualOk =
-    (!!activeTicketJourney || (!!target && isManualReason(target.reason))) &&
+    (!!activeTicketJourney || !!target) &&
     destinationIndex !== null &&
     canManualDestination(destinationIndex, manualRows.length, LEAD);
   const canManualStart = manualOk;
+  const manualOffer = Boolean(target && !activeTicketJourney && !transferOn && manualOk && (starting === "auto" || starting === "warn"));
   const legKind = plan?.kind === "to-transfer" || plan?.kind === "to-second-transfer" ? "transfer" : "destination";
   const rideResults = useMemo(() => searchStations(rideQuery), [rideQuery]);
   const secondResults = useMemo(() => searchStations(secondQuery), [secondQuery]);
@@ -1106,6 +1107,13 @@ export default function TripApp() {
             {selected.company} · {selected.line}
           </p>
         </section>
+      )}
+      {manualOffer && (
+        <div className="actions tight">
+          <button className="secondary" type="button" onClick={() => startManual()}>
+            不用定位，手動報站
+          </button>
+        </div>
       )}
       {target && starting === "blocked" && target.grade === "C" && isManualReason(target.reason) && canManualStart && (
         <div className="panel" data-manual="offer">

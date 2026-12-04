@@ -7,8 +7,8 @@ export function isManualReason(reason: GradeReason): boolean {
   return reason === "subway" || reason === "tunnel";
 }
 
-export function manualStations(catalog: CatalogStation[], station: CatalogStation): CatalogStation[] {
-  if (!isManualReason(station.reason) || station.lineIndex === null) return [];
+export function manualStations(catalog: CatalogStation[], station: CatalogStation, allowAnyReason = false): CatalogStation[] {
+  if ((!allowAnyReason && !isManualReason(station.reason)) || station.lineIndex === null) return [];
   const pathKey = station.id.split(":")[0];
   return catalog
     .filter(

@@ -291,3 +291,22 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 - 正式站 `/` 與 `/hk/` 回應 200，MD5 分別為 `cea9a7359b002c38ddf143d3e6d9b9cd` 及 `e89a692518f9f24d5ed280460e656ec9`；`/index.txt` 及新 page chunk 的 MD5 與本機相同。
 
 部署：Workers `japan-train-reminder-assets` 建立 version 12 `f239b204-58d0-4dba-99c2-e6e8331a7daf`（deployment `ae805f0c-29e0-498c-b9dc-7faa35e3d075`，100%）。本次上載 4 個資產（3 個 bucket：`/index.txt`、`_next/static/chunks/app/page-fe09ea69a3e466c3.js`；`/index.html`；`/404.html`），其餘 77 個沿用 version 11。回滾點 version 11 `a8e94cc3-df60-44bd-9686-4d14bdf28723`（deployment `f9692472-d38b-4e29-9df8-02ea9dc7dd39`，無 tick＋同名站接駁）及 version 10 `08387ea1-f646-47cf-a76e-36fd7404f93b`（deployment `c1c1f1e2-5a37-4c55-9f86-a0bed71afdfa`）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 11 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車、GPS 準確度或轉乘可行性保證。
+
+## 2026-12-04 附近唯一車站定位寬限（version 13）
+
+使用者指出 120 米精度門檻太執著：車站附近如果只有一個目標，即使 GPS／網絡定位誤差較大（地底、大廈遮擋），都應該照用嗰個站，不應白白浪費可用定位。這個判斷合理，但只適用於「附近確實只有一個站」；有兩個或以上就不能猜。
+
+`lib/matcher.ts` 新增 `uniqueStationNear`：
+- 只在精度大於 120 米、或位置離路線超過 80 米時啟用。
+- 精度上限 300 米；搜尋半徑為 `min(300, max(150, accuracy))`。
+- 所選路線 300 米內必須**恰有一個**車站；兩個或以上回傳 `null`，不猜。
+- 位置投影到路線的橫向距離仍須 ≤200 米，否則當作遠離路線。
+- 符合時直接把該站設為 `here`，`cleared` 設為 `here - 1`（起點除外），`lastGood` 用該站 chainage；跳過按投影逐站清除，避免差定位亂標已過站。
+- 年齡仍須 ≤15 秒；精度 >300 米一律不用。
+- 原本 ≤120 米、橫向 ≤80 米的精確匹配完全不變；≤80 米才做的平行線判斷也不變。
+
+`lib/matcher.test.ts` 新增 3 個回歸測試：250 米精度、150 米外唯一站可接受；兩個站都在 250 米內時不接受；350 米精度或離線 250 米時不接受。合共 197 項測試（19 檔）全過，`npx tsc --noEmit` 無錯，`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。
+
+正式站 Playwright（390×844、zh-HK）：目黒＋山手線，GPS mock 在品川站以東約 150 米、accuracy 250；按「用畫面定位」後仍顯示「定位提醒中」、現在品川、下一站大崎、目的地目黒、剩餘 3 站、0 個 checkbox、無 JS 例外。這證明差定位在「附近唯一站」時不會再卡死；有兩個站或誤差超過 300 米時仍會拒絕，不會亂報。
+
+部署：Workers `japan-train-reminder-assets` 建立 version 13 `205fc418-4fde-4f19-b2dc-0d37983921e4`（deployment `da5467c0-124c-45f6-ad8c-12b8c442072f`，100%）。本次上載 4 個資產（3 個 bucket：`/index.txt`、`_next/static/chunks/app/page-389eb8868c54fe40.js`；`/index.html`；`/404.html`），其餘 77 個沿用 version 12。正式站 `/`、`/index.txt`、新 page chunk 及 `/hk/` 的 MD5 與本機相同。回滾點 version 12 `f239b204-58d0-4dba-99c2-e6e8331a7daf`（deployment `ae805f0c-29e0-498c-b9dc-7faa35e3d075`）及 version 11 `a8e94cc3-df60-44bd-9686-4d14bdf28723`（deployment `f9692472-d38b-4e29-9df8-02ea9dc7dd39`）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 12 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車、GPS 準確度或所有車站距離的保證。

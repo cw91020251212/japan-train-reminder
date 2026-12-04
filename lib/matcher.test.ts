@@ -53,6 +53,65 @@ describe("buffer alert", () => {
 });
 
 describe("failures", () => {
+  it("accepts the only station inside a poor fix's uncertainty circle", () => {
+    const station = eastLine.stations[1];
+    const result = step(
+      initialState(),
+      {
+        fix: { lat: station.lat, lng: station.lng + 0.001645, accuracyM: 250, atMs: 0 },
+        nowMs: 0,
+      },
+      eastLine,
+      5,
+      2,
+    );
+    expect(result.state.here).toBe(1);
+    expect(result.state.cleared).toBe(0);
+    expect(result.state.status).toBe("live");
+  });
+
+  it("does not guess when two stations are inside the uncertainty circle", () => {
+    const short = buildLine([
+      { name: "A", lat: 35, lng: 139 },
+      { name: "B", lat: 35, lng: 139.003 },
+    ]);
+    const result = step(
+      initialState(),
+      { fix: { lat: 35, lng: 139.0015, accuracyM: 250, atMs: 0 }, nowMs: 0 },
+      short,
+      1,
+      2,
+    );
+    expect(result.state.here).toBeNull();
+    expect(result.state.status).toBe("seeking");
+  });
+
+  it("does not use a station when the fix is too poor or too far off the line", () => {
+    const station = eastLine.stations[1];
+    const tooPoor = step(
+      initialState(),
+      {
+        fix: { lat: station.lat, lng: station.lng + 0.001645, accuracyM: 350, atMs: 0 },
+        nowMs: 0,
+      },
+      eastLine,
+      5,
+      2,
+    );
+    expect(tooPoor.state.here).toBeNull();
+    const offLine = step(
+      initialState(),
+      {
+        fix: { lat: station.lat + 0.002742, lng: station.lng, accuracyM: 250, atMs: 0 },
+        nowMs: 0,
+      },
+      eastLine,
+      5,
+      2,
+    );
+    expect(offLine.state.here).toBeNull();
+  });
+
   it("ignores a fix far off the corridor", () => {
     let state = initialState();
     state = step(state, { fix: atStation(0, 0), nowMs: 0 }, eastLine, 5, 2).state;

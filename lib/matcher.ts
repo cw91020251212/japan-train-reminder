@@ -1,4 +1,4 @@
-import { projectOntoLine, type LineGeom } from "./geo";
+import { distanceM, projectOntoLine, type LineGeom } from "./geo";
 
 export type Fix = {
   lat: number;
@@ -28,6 +28,23 @@ export type MatcherState = {
 export type StepEvent = { formal: boolean; early: boolean; arrived: boolean; ask: boolean };
 
 export type AskAnswer = "not-yet" | "passed-next" | "wrong-train";
+
+/**
+ * A poor fix is still usable when the selected line has exactly one station
+ * inside the uncertainty circle. Two or more candidates means we must not guess.
+ */
+function uniqueStationNear(fix: Fix, line: LineGeom): number | null {
+  if (fix.accuracyM > 300) return null;
+  const limit = Math.min(300, Math.max(150, fix.accuracyM));
+  let found: number | null = null;
+  for (let i = 0; i < line.stations.length; i++) {
+    if (distanceM(fix, line.stations[i]) <= limit) {
+      if (found !== null) return null;
+      found = i;
+    }
+  }
+  return found;
+}
 
 export function initialState(): MatcherState {
   return {
@@ -131,7 +148,9 @@ export function step(
   }
   if (state.status === "wrong-line") return { state, event };
 
-  const good = input.fix.accuracyM <= 120 && age <= 15_000 && proj.crossM <= 80;
+  const accurate = input.fix.accuracyM <= 120 && proj.crossM <= 80;
+  const unique = accurate ? null : uniqueStationNear(input.fix, line);
+  const good = age <= 15_000 && (accurate || (unique !== null && proj.crossM <= 200));
   if (!good) return applyClock(state, input.nowMs, line, trigger, event);
 
   if (state.frontier !== null) {
@@ -144,19 +163,28 @@ export function step(
   }
 
   let here: number | null = null;
-  let best = Number.POSITIVE_INFINITY;
-  for (let i = 0; i < line.stations.length; i++) {
-    const delta = Math.abs(proj.alongM - line.chainageM[i]);
-    if (delta <= line.radiusM[i] + 0.5 && delta < best) {
-      best = delta;
-      here = i;
+  const weak = unique !== null;
+  if (weak) {
+    here = unique;
+  } else {
+    let best = Number.POSITIVE_INFINITY;
+    for (let i = 0; i < line.stations.length; i++) {
+      const delta = Math.abs(proj.alongM - line.chainageM[i]);
+      if (delta <= line.radiusM[i] + 0.5 && delta < best) {
+        best = delta;
+        here = i;
+      }
     }
   }
   state.here = here;
   if (here !== null) state.frontier = state.frontier === null ? here : Math.max(state.frontier, here);
 
   const clearTarget = (state.cleared ?? -1) + 1;
-  if (clearTarget < line.stations.length) {
+  if (weak && here !== null) {
+    if (here > 0) state.cleared = Math.max(state.cleared ?? -1, here - 1);
+    state.pendingClearIndex = null;
+    state.pendingClearCount = 0;
+  } else if (clearTarget < line.stations.length) {
     const exit = line.chainageM[clearTarget] + line.radiusM[clearTarget];
     const after = clearTarget + 1;
     const exitAfter =
@@ -179,7 +207,7 @@ export function step(
     }
   }
 
-  state.lastGood = { c: proj.alongM, atMs: input.fix.atMs };
+  state.lastGood = { c: weak && here !== null ? line.chainageM[here] : proj.alongM, atMs: input.fix.atMs };
   state.armed = true;
   state.status = "live";
   state.askLatched = false;

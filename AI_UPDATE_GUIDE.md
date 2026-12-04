@@ -425,3 +425,45 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 - 這 45 條「鉄道駅LOD」路段只作轉乘索引，不會在地圖上畫出自己的路線；地圖仍以 N02 真實軌道及 OpenStreetMap 底圖顯示。若日後匯入的路段有真實折線，不應再用 `source` 一刀切排除，應改為檢查頂點是否等於站座標。
 - 地圖同名站 300 米內會合併為一點；同名但實際距離較遠的站仍是多個搜尋結果，需看搜尋結果的路線名揀正確點。
 - 這不是完整轉乘規劃系統：只處理目錄中有連續路段、站名／別名相符、步行 ≤800 米的交會站；不計車費、班次、月台、閘內外轉乘或步行通道。
+
+## 2026-12-04 日本版自動轉乘：由起訖站規劃 0–2 次轉車（version 18–20）
+
+使用者回報：轉車功能仍待改進，「做唔到我要嘅效果再做過」。之前的轉線面板只提供人手逐段選交會站，沒有由起點及目的地自動找路線；由地圖或車票按「改用轉線設定」亦會丟失上車站，短段播放更會因負索引 crash。
+
+根因：
+- `sharedTransferOptions` 只按同一路段的交會站產生選項，要求使用者自己選轉車站；跨公司、同名不同站、步行接駁及兩次轉乘都沒有路線搜尋。
+- `TicketJourneyPanel` 的 `onTransfer` 只帶目的地，沒有把 `mapOrigin` 或車票上車站帶入轉線狀態。
+- 短段（目的地索引 < 2）播放時，`formalText`／`ride-journey` 用負索引取站名，會出現 `Cannot read properties of undefined (reading 'name')`。
+
+改法：
+- 新增 `lib/auto-transfer.ts`：以 10,150 筆目錄建圖。同路段相鄰站為 1 站邊；同公司同線不同路段共用站為免費 `continue`；同名／別名站步行 ≤800 米為 `transfer`（成本 8＋米/100）。Dijkstra 最多 2 次轉乘，回傳最多 8 條路線，按轉乘次數、總站間數、步行距離排序；每段是一個 `TicketJourney`，附轉車步行距離、總站間數及 `alertable`。
+- `lib/journey.ts` 新增 `buildLegJourney(origin, destination, pathIds)`：同路段用完整幾何並合成目錄缺失的中途站；跨路段用 `optionFromChain`；地鐵 grade C 改為 `warn`（可開始＋顯示警告），其他不合規等級仍 `blocked`。
+- `components/TripApp.tsx`：新增 `autoRoute`、`autoLegIndex`；`applyAutoRoute` 接好第一段，`advanceAutoLeg` 處理「我已轉車，繼續下一段」，GPS／播放／手動會自動續段；轉線面板新增 `[data-auto-route="options"/"0"…/"active"/"current"/"next"/"clear"/"none"]` 自動路線卡；原有人手轉車清單收在「手動選轉車站（可選）」details，作後備。
+- 車票及地圖入口的 `onTransfer` 會帶入 `mapOrigin` 或車票上車站，不再清空 riding；短段現在可開始，顯示「下一站就是轉車站／目的地，不能提前 2 站提醒」；`formalText`、`ride-journey` 修正負索引。
+- `lib/transfer-options.ts` 匯出 `transferGroup`，補充別名：神戸三宮→三宮、JR難波→難波、上野／京成上野／上野御徒町→上野、日本橋／近鉄日本橋→日本橋、天神／天神南／西鉄福岡（天神）→天神。
+- 地圖沿線面板：同名站有多條線時提示「先在上面揀正確路線，再按『設為起站』」；設定起站後保留 `originRoute`，不再跳回第一條線。自動路線卡的每段站數改為「站間數」（`rows.length - 1`），與總站間數一致。
+
+驗收（本機）：
+- `npx tsc --noEmit` 無錯；`npm test -- --run` 22 檔 222 項全過；`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。
+- 新增 `lib/auto-transfer.test.ts` 8 項：大阪環状線→御堂筋線（梅田）、新宿中央線→丸ノ内線（新宿）、四条烏丸線→三条京阪東西線（烏丸御池，2 段）、横浜根岸線→みなとみらい（横浜）、名古屋東山線→名古屋本線（名鉄名古屋）、品川山手線→羽田空港第1ターミナル（2 次轉乘：大崎、天王洲アイル）、直達、無路段站回傳空。
+- Playwright 本地（420×900）5 組自動路線、兩次轉乘三段、短段播放及續段、GPS 模擬、地圖沿線揀站帶入上車站、人手轉車後備、取消自動路線全部通過。
+
+驗收（正式站 v20，Chromium 420×900）：
+- 5 組自動路線：大阪→心斎橋（轉 1 次，梅田 154 米，3 站間）、四条→三条京阪（2 段，烏丸御池 66 米）、新宿→東京（新宿 262 米，丸ノ内線 9 站間）、横浜→元町・中華街（横浜 115 米）、名古屋→金山（名鉄名古屋 131 米）；套用後 GPS 可用。
+- 品川→羽田空港第1ターミナル：2 次轉乘 3 段（大崎、天王洲アイル），三次「繼續下一段」正常。
+- 地圖沿線揀站：新宿中央線起、東京丸ノ内線落，先選中央線再設起站；按「改用轉線設定」顯示「現在這條線：東日本旅客鉄道 · 中央線」，自動路線為轉 1 次（新宿 262 米、丸ノ内線 9 站間）。
+- 車票相片「鳥羽→松阪」：上車站鳥羽、落車站松阪、櫛田提醒、15 站；按開始後 GPS 進入 `watching`，無 JS 例外。
+- 短段播放（四条→烏丸御池）不再 crash，可續到第 2/2 段；正式站無非 MTR／CORS 的 JS 例外。
+
+部署：
+- version 18 `b67ce77f-167d-4550-b6e9-712ea30dd72b`（deployment `6f90e627-1da2-468b-b7b8-c42e6673ef79`）：上載 `/index.html` `dd0be7b2844f4acc61bfafec24e2e8f2`、`/index.txt` `c9ba47a98d9131d4bfb67a8cf4f74355`、`/404.html` `caf95b9173867cea261c90f6d9312918`、page chunk `page-2e786e4c5ee3cbdf.js` `a410f580daec2c0e08bb2a15228b2205`。
+- version 19 `da3f5853-aa98-4b92-9386-c4a9ece47f82`（deployment `a6611436-d18e-4ade-9a39-067583e761ac`）：修正站數顯示；上載 `/index.html` `3a8e5fbd9b83537eaf8c8c80b55a17f4`、`/index.txt` `3aa81bd73cd6b2d53f50fb2ff314831e`、`/404.html` `8c032ee43b85ff18bd1464dd55fc185b`、page chunk `page-217a4e1516869ef0.js` `5c1817d7bb3cdd6a0d9f87a8207089eb`。
+- version 20 `81450c25-5084-4571-bf0e-8d1b5e916769`（deployment `f135423e-05a7-43c1-8939-8885b1322e81`，現時 100%）：地圖提示及保留起站路線；上載 `/index.html` `495768a446a5e20640a3d9500bf6c669`、`/index.txt` `0740de01a769090c1ee52682e7af9475`、`/404.html` `954a6845a73ce58902fc3ed155ea981f`、`/route-map/map-picker.js` `31cdae403aef522a155036947917b97c`。
+- 正式站以瀏覽器 UA 加 `-L` 核對：以上資產全部 HTTP 200，MD5 與本機相同；page chunk `page-217a4e1516869ef0.js` `5c1817d7bb3cdd6a0d9f87a8207089eb`；`/hk/` MD5 保持 `e89a692518f9f24d5ed280460e656ec9`，香港檔案未改。
+- 回滾點：version 19 `da3f5853-aa98-4b92-9386-c4a9ece47f82`（deployment `a6611436-d18e-4ade-9a39-067583e761ac`）、version 18 `b67ce77f-167d-4550-b6e9-712ea30dd72b`（deployment `6f90e627-1da2-468b-b7b8-c42e6673ef79`）、version 17 `40f25b12-6889-487a-a4b6-62ef5b6fc7ea`（deployment `be15d91e-b1e8-4f41-a780-98650a4ff73b`）。Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+已知限制：
+- 仍有 538 筆目錄站線沒有 `pathId`，沒有路段的路線不能自動接駁；不是所有「換乘案內」組合都覆蓋。
+- 只覆蓋目錄中有連續路段、站名／別名相符、步行 ≤800 米的交會站；最多 2 次轉乘；不計車費、班次、月台、閘內外轉乘、步行通道或實時延誤。
+- 同名站多條線的路段可能各自成小段，地圖沿線清單會以其中一段顯示；自動轉乘會用圖繼續走其他路段。
+- 短段只能照樣開始並顯示「不能提前 2 站提醒」，不會假裝有足夠站數。

@@ -1497,7 +1497,7 @@ export default function TripApp() {
                     {route.legs.map((leg, legIndex) => (
                       <small key={`${leg.option.key}-${legIndex}`}>
                         {" "}第 {legIndex + 1} 段：{leg.option.origin.name} → {leg.option.destination.name}
-                        （{leg.option.origin.company} · {leg.option.origin.line}，{leg.rows.length} 站）
+                        （{leg.option.origin.company} · {leg.option.origin.line}，{Math.max(0, leg.rows.length - 1)} 站）
                       </small>
                     ))}
                     {!route.alertable && <small>有路段太短，未能提前 2 站提醒。</small>}

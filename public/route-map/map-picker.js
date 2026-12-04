@@ -96,7 +96,9 @@ function renderLinePanel() {
     return;
   }
   if (!activeRoute || !originRoutes.some((route) => route.id === activeRoute.id)) {
-    activeRoute = (picked && originRoutes.find((route) => route.pointIds.includes(picked.id))) || originRoutes[0];
+    activeRoute = (origin && originRoute && originRoutes.find((route) => route.id === originRoute.id))
+      || (picked && originRoutes.find((route) => route.pointIds.includes(picked.id)))
+      || originRoutes[0];
   }
   panel.hidden = false;
   const chooser = $('line-chooser');
@@ -110,7 +112,12 @@ function renderLinePanel() {
   chooser.hidden = originRoutes.length < 2;
   chooser.value = activeRoute.id;
   const stations = routeStations(data.points, activeRoute);
-  $('line-panel-hint').textContent = `${routeLabel(activeRoute)} · ${stations.length} 個車站。下面揀落車站，或直接點地圖。`;
+  const pickOriginHint = !origin && selectionPurpose === 'origin'
+    ? originRoutes.length > 1
+      ? '同名站有多條線：先在上面揀正確路線，再按「設為起站」。'
+      : '按「設為起站」鎖定這條線，再揀落車站。'
+    : '';
+  $('line-panel-hint').textContent = `${pickOriginHint}${routeLabel(activeRoute)} · ${stations.length} 個車站。${origin ? '下面揀落車站，或直接點地圖。' : ''}`;
   $('station-search').placeholder = '沿線車站：輸入或選擇';
   renderPickedRouteChooser();
 }

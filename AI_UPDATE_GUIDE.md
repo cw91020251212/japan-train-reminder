@@ -237,3 +237,18 @@ CSS：`.journey-stations` 為三欄 grid、淺綠底框；`.journey-station-labe
 驗收：`npm test` 192 項（19 檔）、`npx tsc --noEmit`、`JTR_EXPORT=1 npm run build` 全過，`out/` 75 檔。本地及正式站以港島綫北角→屯馬綫屯門（3 段：港島綫→東鐵綫（羅湖）→屯馬綫）實測：三個分段按鈕全部出現；1/3 目前段有 6 個圓點及 1 個「到達」；按 2/3 顯示金鐘→會展→紅磡預覽、0 個「到達」；按 3/3 顯示 12 站；返回目前段後「到達」恢復；行到金鐘轉段後自動切到 2/3，按鈕及時間軸同步。320、375、393 闊均無橫向溢出、無 JS 例外。日本車票相片「鳥羽→松阪」回歸仍讀出上車站鳥羽／落車站松阪，站名 28.125px／900 字重、下車站 select 24px，沒有受影響。
 
 部署：Workers `japan-train-reminder-assets` 建立 version 8 `dfc36631-022d-4275-8c9c-4bbc2ed3c7e2`（deployment `b8f6a607-e7b2-4e6f-8abe-bbb5437ecce7`，100%）。本次只上載 5 個改動資產（`/index.html`、`/index.txt`、`/404.html`、`_next/static/css/5f3cbabf2408dd8d.css`、`_next/static/chunks/app/page-588045db2add19be.js`），其餘 70 個沿用 version 7；正式站 75 個資產全部 GET 200，5 個改動資產 MD5 與本機完全相同。回滾點 version 7 `9f3fb8d8-96b8-4999-b4d2-03d9d4e864d0`（deployment `4f6601fa-e9d6-4645-880d-9558e7b2f383`，大字站名）及 version 6 `797dd597-72c9-49d8-8c45-f7b9a8a7b879`（沿線選站）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 7 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車或轉乘可行性保證。
+
+## 2026-12-04 香港版接入參考自動靜默追蹤
+
+使用者指出香港版原本只係手動點站，與原意不同；提供 <https://cw91020251212.github.io/mtr-alighting-reminder-hk/> 作參考，並明確回覆「可直接抄襲，是我做的」。本輪因此不再在舊手動頁上加減，而是把使用者提供的參考版完整接入為正式香港版；舊手動元件仍保留在程式內作歷史及備份，但主頁香港入口改為 `/hk/`。
+
+新增 `public/hk/` 六個檔案：`index.html`（參考版單頁應用，含 GPS、提示點、拓撲圖、語音、震動、通知、螢幕保護、設定）、`mtr-network.js`（99 站座標、路線及官方站點 ID）、`sw.js`、`manifest.json`、`icon-192.png`、`icon-512.png`。`index.html` 加入「← 返回主站（日本／香港）」頁尾連結；`app/page.tsx` 的香港按鈕改為 `window.location.assign("/hk/")`，地方說明改為「港鐵。自動靜默追蹤，手動點站後備。」。
+
+接入時修正參考版三個實際問題，沒有改動其選路或提示邏輯：
+1. 起點確認後 `history` 為空，進度時間軸只顯示「目前 GPS 位置」而沒有起點。`processLocation` 改為在首次確認時也呼叫 `fillSkipped`，起點即顯示 GPS 確認。
+2. 行程卡未開始時被 `is-collapsed` 收起，按「全網揀站圖」也看不到地圖。`setVisualView` 及 `renderStatus` 改為選圖時展開；現時未開始也可用全網圖揀站。
+3. 隱藏地圖的 `getBoundingClientRect()` 為 0，`focusRoute` 計出 `NaN` viewBox。aspect 改為寬高非 0 才用實際比例，否則用 1.4，console 不再出 SVG viewBox NaN。
+
+驗收：`npm test` 192 項（19 檔）全過、`npx tsc --noEmit` 無錯、`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。本地及正式站以 Playwright geolocation mock 實測：主頁香港入口到 `/hk/`；太和確認後進度顯示 `TWO:gps`；由太和跳到荃灣顯示 2 GPS 確認、16 推算及終點提示；由太和經大窩口到荃灣則觸發 `pre-TSW` 及 `destination-TSW`；390px 及 320px 均無橫向溢出；全網圖 98 個站點、viewBox 正常；頁尾返回主站成功。正式站 81/81 資產 GET 200，大小及 MD5 與本機 manifest 完全相同；日本車票相片「鳥羽→松阪」OCR 回歸仍讀出上車站鳥羽、落車站松阪，無 JS 例外。MTR 官方預計時間 API 在瀏覽器有 CORS 限制，頁面顯示「暫未能取得」，不影響 GPS 及提示；背景／鎖屏定位仍受瀏覽器限制，不能保證。
+
+部署：Workers `japan-train-reminder-assets` 建立 version 9 `26112087-dc18-4dc4-8537-063ff864cfa0`（deployment `6bd47345-3f34-4c0c-8f8c-951baae22afa`，100%）。本次上載 10 個新／改動資產（3 個 bucket：`/hk/manifest.json`、`/index.html`、`/hk/icon-192.png`、`/hk/icon-512.png`；`/hk/sw.js`、`/404.html`、`/hk/index.html`；`/index.txt`、`/hk/mtr-network.js`、`_next/static/chunks/app/page-5e99bc78cd598045.js`），其餘 71 個沿用 version 8。回滾點 version 8 `dfc36631-022d-4275-8c9c-4bbc2ed3c7e2`（deployment `b8f6a607-e7b2-4e6f-8abe-bbb5437ecce7`，香港圓點時間軸）及 version 7 `9f3fb8d8-96b8-4999-b4d2-03d9d4e864d0`（大字站名）保留；Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。回滾本輪只需把 Workers deployment 指回 version 8 100%，Pages 不需重新部署。以上是 Chromium 模擬驗收，不是實際乘車、背景定位或轉乘可行性保證。

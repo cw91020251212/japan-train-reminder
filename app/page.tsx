@@ -7,7 +7,7 @@ import TripApp from "../components/TripApp";
 type Place = "jp" | "hk";
 const PLACES: { id: Place; label: string; note: string }[] = [
   { id: "jp", label: "日本", note: "全國鐵路。畫面開著才定位。" },
-  { id: "hk", label: "香港", note: "港鐵。點站提前 2 站。沒有列車位置。" },
+  { id: "hk", label: "香港", note: "港鐵。自動靜默追蹤，手動點站後備。" },
 ];
 
 export default function Page() {
@@ -38,7 +38,7 @@ export default function Page() {
       <p>選擇使用日本或香港的鐵路提醒。</p>
     </header>
     <div className="results place-list">
-      {PLACES.map((item) => <button key={item.id} type="button" className="place-pick" data-place={item.id} onClick={() => setPlace(item.id)}>
+      {PLACES.map((item) => <button key={item.id} type="button" className="place-pick" data-place={item.id} onClick={() => { if (item.id === "hk") window.location.assign("/hk/"); else setPlace(item.id); }}>
         <strong>{item.label}</strong>
         <small>{item.note}</small>
       </button>)}

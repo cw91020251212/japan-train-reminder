@@ -488,8 +488,9 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 驗收（正式站 v21，Chromium 420×900，hasTouch）：
 - 大阪→心斎橋：顯示「轉 1 次」、大阪→梅田「步行轉車」、154 米、5 行；放大 120%、全覽 100%；套用後當前段「1号線(御堂筋線)，梅田→心斎橋」。
 - 品川→羽田空港第1ターミナル：顯示「轉 2 次」、13 行、3 段、86%；大崎及天王洲アイル各一行，站內步行 38 米／239 米；pinch 至 155%，可拖動；套用後第 1/3 段、按續段後第 2/3 段，active/passed 行數正確。
+- 品川→田端（山手線直達）：17 行全部顯示，全覽 77%，由品川到田端一目了然；證明十幾站的路線不會再被切走或重疊。
 - `/hk/` 標題「港鐵終點提醒」，MD5 保持 `e89a692518f9f24d5ed280460e656ec9`，香港版未改。
-- 截圖：`v21-prod-osaka-active.png`、`v21-prod-haneda-active.png`、`v21-prod-haneda-page.png`。
+- 截圖：`v21-prod-osaka-active.png`、`v21-prod-haneda-active.png`、`v21-prod-haneda-page.png`、`v21-prod-yamate-17.png`。
 
 部署：
 - 建立 Workers version 21 `ca22e438-5616-43d5-ae8f-5696ac9e9de5`，deployment `79991006-035f-4fc7-87d4-20838a97f600`，100%。

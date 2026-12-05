@@ -228,8 +228,9 @@ export function buildLegJourney(
         const destinationIndex = rows.length - 1;
         let startMode: TicketJourney["startMode"] = "auto";
         for (const row of rows) {
-          // Subway rows are grade C for automatic start, but a planned transfer
-          // still needs to be usable with the on-screen warning and manual taps.
+          // Underground rows are grade C only because surface GPS is weak.
+          // The line order still lets the matcher estimate the ride.
+          if (row.grade === "C" && (row.reason === "subway" || row.reason === "tunnel")) continue;
           if (row.grade === "C") { startMode = "warn"; continue; }
           if (row.grade === "B") startMode = "warn";
         }
@@ -436,9 +437,10 @@ export function buildTicketJourney(
     const original = originalById.get(row.id);
     if (!original || original.pathId === null || original.lineIndex === null ||
         !pathIds.includes(original.pathId) || original.company !== option.origin.company ||
-        original.grade === "C" ||
+        original.grade === "C" && original.reason !== "subway" && original.reason !== "tunnel" ||
         !(original.grade === "A" && original.reason === "auto" && original.rideable ||
-          original.grade === "B" && (original.reason === "dense" || original.reason === "parallel"))) {
+          original.grade === "B" && (original.reason === "dense" || original.reason === "parallel") ||
+          original.grade === "C" && (original.reason === "subway" || original.reason === "tunnel"))) {
       startMode = "blocked";
       break;
     }

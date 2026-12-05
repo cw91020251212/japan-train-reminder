@@ -48,9 +48,13 @@ const SEARCH_CAP = 40;
 
 export type StartMode = "auto" | "warn" | "blocked";
 
-/** Class A starts immediately. Class B needs the on-screen warning. Class C never starts. */
+/** Class A starts immediately. Class B needs a warning. Underground C uses station-order estimation. */
 export function startMode(station: CatalogStation): StartMode {
   if (station.pathId === null || station.lineIndex === null || station.lineIndex < 2) return "blocked";
+  // Underground and tunnel sections still have a known line order. GPS may be
+  // missing there, but the trip can start and the matcher estimates between
+  // stations instead of forcing manual taps.
+  if (station.grade === "C" && (station.reason === "subway" || station.reason === "tunnel")) return "auto";
   if (station.grade === "A" && station.rideable) return "auto";
   if (station.grade === "B" && (station.reason === "dense" || station.reason === "parallel")) return "warn";
   return "blocked";

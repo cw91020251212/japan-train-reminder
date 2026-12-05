@@ -59,13 +59,12 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
     : null;
   const nextStep = !option ? proposal.options.length > 1 ? "下一步：選你乘坐的路段" : "下一步：補齊或更改行程"
     : !journey ? option.officialStops || allStops ? "請更改落車站或重新核對停站" : "下一步：核對這班車的停站"
-    : journey.startMode === "blocked" ? "設定完成：請用手動報站"
+    : journey.startMode === "blocked" ? "設定完成：這段資料不足，未能開始自動提醒"
     : journey.startMode === "warn" ? "設定完成：上車後開始提醒（附近有平行線，GPS 可能對錯線）" : "設定完成：上車後開始提醒";
   const startProblem = reasonText ?? (!option ? "請先選你正在乘坐的路段。"
     : !journey ? allStops || option.officialStops ? "停站不足兩站，請更改落車站或重新核對停站。" : "請先核對這班車的停站，才能決定在哪一站提醒。"
-    : journey.startMode === "blocked" ? "這段不支援 GPS，請用手動報站。" : "附近有平行線，GPS 可能對錯線；仍可開始，或改用手動報站。");
+    : journey.startMode === "blocked" ? "這段資料不足，未能自動推算位置。" : "附近有平行線，GPS 可能對錯線；仍會照樣開始，程式會按行駛方向及站序修正。");
   function requestStart() {
-    if (journey?.startMode === "blocked") { onStart(journey, "manual"); return; }
     if (gpsReady && journey) { onStart(journey, "gps"); return; }
     setStartAttempted(true);
     window.requestAnimationFrame(() => {
@@ -74,7 +73,10 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
     });
   }
   function completeNextStep() {
-    if (journey?.startMode === "blocked") { onStart(journey, "manual"); return; }
+    if (journey?.startMode === "blocked") {
+      setStartAttempted(true);
+      return;
+    }
     if (!journey && option && (allStops || option.officialStops)) {
       onChooseDestination?.();
       return;
@@ -163,21 +165,20 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
         {journey ? <>
           <p className="journey-trigger" data-journey-warning-station={journey.line.stations[journey.triggerIndex].name}>會在「{journey.line.stations[journey.triggerIndex].name}」提醒：距離{journey.option.destination.name}尚有 2 個停站。</p>
           <details className="journey-stops-details"><summary>查看停站（{journey.line.stations.length} 站）</summary><ol className="journey-stops" data-journey-stops="on">{journey.line.stations.map((station, index) => <li key={`${station.name}-${index}`} data-journey-trigger={index === journey.triggerIndex ? station.name : undefined}>{station.name}{index === journey.triggerIndex && <strong> 提醒點</strong>}</li>)}</ol><p className="note tight">停站依據：{journey.stopProof === "official" ? "JR 列車資料" : allStops ? "預設各站停車（可展開修改）" : "你核對的這班車"}。</p></details>
-          {journey.startMode === "warn" && <p className="note tight" data-journey-warning="on">附近有平行線，GPS 可能對錯線；仍會照樣開始，如報錯站請改用手動報站。不需再另作確認。</p>}
+          {journey.startMode === "warn" && <p className="note tight" data-journey-warning="on">附近有平行線，GPS 可能對錯線；仍會照樣開始，程式會按行駛方向及站序修正。不需再另作確認。</p>}
         </> : <p className="note tight">{option.officialStops || allStops ? "這個設定不足兩個停站，不能做到提前兩站提醒；請核對落車站。" : "先核對停站，才能決定在哪一站提醒。"}</p>}
       </>}
       <div className="actions">
-        <button className={gpsReady || journey?.startMode === "blocked" ? "action primary" : "secondary"} data-ticket-start="gps" data-start-ready={gpsReady ? "true" : "false"} type="button" onClick={requestStart}>{journey?.startMode === "blocked" ? "這段不支援 GPS，改用手動報站" : "我已上車，開始這趟提醒"}</button>
+        <button className={gpsReady ? "action primary" : "secondary"} data-ticket-start="gps" data-start-ready={gpsReady ? "true" : "false"} type="button" onClick={requestStart}>{journey?.startMode === "blocked" ? "這段資料不足，未能開始" : "我已上車，開始這趟提醒"}</button>
         {startAttempted && !gpsReady && <div ref={startFeedbackRef} className="start-feedback" data-start-feedback="on" tabIndex={-1}>
           <p role="alert">還未開始提醒：{startProblem}</p>
-          <button className="secondary" type="button" data-start-next="on" onClick={completeNextStep}>{journey?.startMode === "blocked" ? "改用手動報站" : !journey && option && (allStops || option.officialStops) ? "更改落車站" : "完成這一步"}</button>
+          <button className="secondary" type="button" data-start-next="on" onClick={completeNextStep}>{!journey && option && (allStops || option.officialStops) ? "更改落車站" : "完成這一步"}</button>
         </div>}
         {journey && <>
-          <button className="secondary" data-ticket-start="manual" type="button" onClick={() => onStart(journey, "manual")}>改用手動報站</button>
           <button className="secondary" data-ticket-start="demo" type="button" onClick={() => onStart(journey, "demo")}>示範提醒</button>
         </>}
       </div>
-      {journey && <p className="note tight">{journey.startMode === "blocked" ? "這段不支援 GPS 提醒，可用手動報站。" : `在「${journey.option.origin.name}」上車後開始定位；途中加入請改用手動報站。`}</p>}
+      {journey && <p className="note tight">{journey.startMode === "blocked" ? "這段資料不足，未能自動推算位置。" : `在「${journey.option.origin.name}」上車後開始；地底路段會按行駛方向及站序推算。`}</p>}
       <details className="app-details journey-other">
         <summary>其他設定方式</summary>
         <button className="secondary" data-journey-discard="on" type="button" onClick={onDiscard}>保留落車站，改用一般／轉乘設定</button>

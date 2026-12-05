@@ -25,6 +25,13 @@ export type MatcherState = {
   earlyLatched: boolean;
   arrived: boolean;
   lastGood: { c: number; atMs: number } | null;
+  /** Station and time used to keep estimating while GPS is missing. */
+  anchorIndex: number | null;
+  anchorAtMs: number | null;
+  /** Last usable GPS fix. A recent fix takes priority over the clock estimate. */
+  lastFixAtMs: number | null;
+  /** True while the shown station comes from the line order and timetable, not GPS. */
+  estimated: boolean;
   pendingClearIndex: number | null;
   pendingClearCount: number;
   precise: Array<"on" | "off">;
@@ -76,6 +83,10 @@ export function initialState(): MatcherState {
     earlyLatched: false,
     arrived: false,
     lastGood: null,
+    anchorIndex: null,
+    anchorAtMs: null,
+    lastFixAtMs: null,
+    estimated: false,
     pendingClearIndex: null,
     pendingClearCount: 0,
     precise: [],
@@ -85,6 +96,58 @@ export function initialState(): MatcherState {
 
 function blankEvent(): StepEvent {
   return { formal: false, early: false, arrived: false, ask: false, inferred: 0, reversed: false, recovered: false };
+}
+
+/** GPS may be absent underground; only fall back to the clock after this quiet period. */
+const GPS_GRACE_MS = 20_000;
+
+/**
+ * The user has confirmed boarding at the first station of the selected leg.
+ * The route itself gives the direction; no compass or manual station taps are
+ * needed. This anchor lets the clock move the trip forward even when the
+ * first GPS fix never arrives.
+ */
+export function startAtOrigin(prev: MatcherState, line: LineGeom, atMs: number): MatcherState {
+  if (line.stations.length === 0) return { ...prev, precise: [] };
+  return {
+    ...prev,
+    here: 0,
+    cleared: null,
+    frontier: 0,
+    status: "live",
+    direction: "forward",
+    directionRun: 0,
+    lastProjectedM: line.chainageM[0] ?? 0,
+    reverseLatched: false,
+    armed: true,
+    formalLatched: false,
+    earlyLatched: false,
+    arrived: false,
+    lastGood: { c: line.chainageM[0] ?? 0, atMs },
+    anchorIndex: 0,
+    anchorAtMs: atMs,
+    lastFixAtMs: null,
+    estimated: true,
+    pendingClearIndex: null,
+    pendingClearCount: 0,
+    precise: [],
+    askLatched: false,
+  };
+}
+
+/** How far the stored station-to-station times have moved the trip. */
+function stationFromElapsed(line: LineGeom, startIndex: number, elapsedMs: number): number {
+  let index = Math.max(0, Math.min(startIndex, line.stations.length - 1));
+  let remaining = Math.max(0, elapsedMs);
+  while (index < line.stations.length - 1) {
+    const gap = line.gapSeconds[index];
+    if (!Number.isFinite(gap) || gap <= 0) break;
+    const gapMs = gap * 1000;
+    if (remaining < gapMs) break;
+    remaining -= gapMs;
+    index += 1;
+  }
+  return index;
 }
 
 /** The next station a person can mark passed. One station, never a jump. */
@@ -118,27 +181,37 @@ function applyClock(
   nowMs: number,
   line: LineGeom,
   trigger: number,
+  destinationIndex: number,
   event: StepEvent,
 ): { state: MatcherState; event: StepEvent } {
-  if (!state.lastGood || state.status === "wrong-line" || state.status === "reversed" || state.status === "ask") {
+  if (!state.armed || state.status === "wrong-line" || state.status === "reversed") {
     return { state, event };
   }
-  const elapsed = nowMs - state.lastGood.atMs;
-  const limit = twoStationLimitMs(line, state);
-  if (limit !== null && elapsed > limit) return raiseAsk(state, event, line);
-  if (elapsed > 20_000) state.status = "paused";
-  const gap = state.cleared === null ? undefined : line.gapSeconds[state.cleared];
-  if (
-    state.status === "paused" &&
-    state.cleared !== null &&
-    state.cleared === trigger - 1 &&
-    gap !== undefined &&
-    elapsed > gap * 1000 &&
-    !state.earlyLatched &&
-    !state.formalLatched
-  ) {
-    state.earlyLatched = true;
-    event.early = true;
+  // A recent usable fix is more accurate than the timetable. Wait for it to
+  // go quiet before moving the station by clock.
+  if (state.lastFixAtMs !== null && nowMs - state.lastFixAtMs < GPS_GRACE_MS) return { state, event };
+  const anchorIndex = state.anchorIndex ?? state.here;
+  const anchorAtMs = state.anchorAtMs ?? state.lastGood?.atMs;
+  if (anchorIndex === null || anchorAtMs === null || anchorAtMs === undefined) return { state, event };
+
+  const estimatedIndex = Math.min(
+    stationFromElapsed(line, anchorIndex, nowMs - anchorAtMs),
+    destinationIndex >= 0 ? destinationIndex : line.stations.length - 1,
+  );
+  if (estimatedIndex > (state.here ?? -1)) {
+    state.here = estimatedIndex;
+    state.cleared = Math.max(state.cleared ?? -1, estimatedIndex - 1);
+    state.frontier = Math.max(state.frontier ?? 0, estimatedIndex);
+    state.estimated = true;
+  }
+  state.status = "live";
+
+  if (estimatedIndex >= destinationIndex && destinationIndex >= 0 && !state.arrived) {
+    state.arrived = true;
+    event.arrived = true;
+  } else if (estimatedIndex >= trigger && trigger >= 0 && !state.formalLatched) {
+    state.formalLatched = true;
+    event.formal = true;
   }
   return { state, event };
 }
@@ -154,7 +227,7 @@ export function step(
   const state: MatcherState = { ...prev, precise: prev.precise.slice() };
   const trigger = destinationIndex - leadStops;
 
-  if (!input.fix) return applyClock(state, input.nowMs, line, trigger, event);
+  if (!input.fix) return applyClock(state, input.nowMs, line, trigger, destinationIndex, event);
 
   const age = input.nowMs - input.fix.atMs;
   const proj = projectOntoLine(input.fix, line);
@@ -170,7 +243,7 @@ export function step(
   const accurate = input.fix.accuracyM <= 120 && proj.crossM <= 80;
   const unique = accurate ? null : uniqueStationNear(input.fix, line);
   const good = age <= 15_000 && (accurate || (unique !== null && proj.crossM <= 200));
-  if (!good) return applyClock(state, input.nowMs, line, trigger, event);
+  if (!good) return applyClock(state, input.nowMs, line, trigger, destinationIndex, event);
 
   let here: number | null = null;
   const weak = unique !== null;
@@ -212,6 +285,10 @@ export function step(
       c: weak && here !== null ? line.chainageM[here] : proj.alongM,
       atMs: input.fix.atMs,
     };
+    state.lastFixAtMs = input.fix.atMs;
+    state.anchorIndex = here ?? state.anchorIndex;
+    state.anchorAtMs = input.fix.atMs;
+    state.estimated = false;
     state.armed = true;
     state.status = "reversed";
     state.askLatched = false;
@@ -234,19 +311,19 @@ export function step(
     if (proj.alongM > cap + 1) {
       const canInfer =
         state.direction === "forward" &&
-        state.directionRun >= 2 &&
-        state.cleared !== null &&
         here !== null &&
-        here > state.cleared + 1 &&
-        here - state.cleared - 1 <= 4;
-      if (canInfer && state.cleared !== null && here !== null) {
-        event.inferred = here - state.cleared - 1;
+        here > (state.cleared ?? -1) + 1 &&
+        here - (state.cleared ?? -1) - 1 <= 4;
+      if (canInfer && here !== null) {
+        event.inferred = here - (state.cleared ?? -1) - 1;
         state.cleared = here - 1;
         state.pendingClearIndex = null;
         state.pendingClearCount = 0;
       } else {
-        if (twoStationLimitMs(line, state) === null) return { state, event };
-        return raiseAsk(state, event, line);
+        // A GPS jump that the line order cannot explain must not turn into a
+        // manual quiz. Keep the last known station; the next fix or the
+        // timetable estimate will move the trip.
+        return { state, event };
       }
     }
   }
@@ -286,6 +363,12 @@ export function step(
   }
 
   state.lastGood = { c: weak && here !== null ? line.chainageM[here] : proj.alongM, atMs: input.fix.atMs };
+  state.lastFixAtMs = input.fix.atMs;
+  if (here !== null) {
+    state.anchorIndex = here;
+    state.anchorAtMs = input.fix.atMs;
+  }
+  state.estimated = false;
   state.armed = true;
   state.status = "live";
   state.askLatched = false;

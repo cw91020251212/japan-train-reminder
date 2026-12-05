@@ -503,3 +503,35 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 - 同名轉車站只按目錄名稱及 800 米內步行連線合併；同名但相距較遠的站仍可能各自一行。
 - 自動路線仍受目錄路段限制，最多 2 次轉車；不計車費、班次、月台、閘內外轉乘、步行通道或實時延誤。
 - 15 行以上路線會縮至 35%–80% 左右；可放大及拖動，但字體會隨縮放變小，這是「全覽＋放大」的取捨。
+
+## 2026-12-05 日本版地底冇 GPS 唔再逼手動：按上車站、方向及站序推算（version 22／23）
+
+使用者指出：香港地鐵在地底一樣冇 GPS，但香港版照樣知道位置，日本版卻經常叫用家手動報站。外國遊客唔識日文，逼佢手動揀站冇意義；要求日本版在地底斷 GPS 時，自己按行駛方向及站序推算，不要加免責條款式的手動入口。
+
+改法：
+- `lib/matcher.ts`：`MatcherState` 新增 `anchorIndex`、`anchorAtMs`、`lastFixAtMs`、`estimated`。新增 `startAtOrigin(prev, line, atMs)`：上車站即起點、方向順行、armed。新增 `stationFromElapsed()` 按 `gapSeconds` 推算。`applyClock` 改為：未 armed、錯線或方向相反時唔動；最近 GPS 20 秒（`GPS_GRACE_MS`）內唔用時鐘推算；由 anchor 推算已過站，封頂於 `destinationIndex`（唔越過已選落車站）；到達或跳過提醒點都會出 `formal`／`arrived`；跳站但線序解釋唔到時保留原位，唔再問用家。GPS 正常時更新 anchor 並 `estimated=false`；GPS 跳站可推斷最多 4 個中間站。
+- `components/TripApp.tsx`：`resetMatcher` 用 `startAtOrigin`；`beginWatch` 先開前景 timer 再開 GPS，冇 geolocation 都照推算；`failWatch` 唔再停行程、唔再顯示手動；刪除「請你確認」ask 介面、`replyAsk`、「不用定位，手動報站」「開始手動行程」「繼續已設定行程：手動報站」及 subway/tunnel 手動卡。行車時標題顯示「定位提醒中・站序推算」，底部按鈕「站序推算中」，無 GPS 提示「位置按上車站、行駛方向及站序推算。」；`data-train-source="estimated"`。`formal`／`arrived` 時自動關閉螢幕保護；回前台時由 `heldStationIndex` 重新 anchor。手動模式代碼仍在，但已無 UI 入口。
+- `components/TicketJourneyPanel.tsx`：刪除 `data-ticket-start="manual"` 掣及「改用手動報站」字眼；blocked 時顯示「這段資料不足，未能開始」；warn 改為「仍會照樣開始，程式會按行駛方向及站序修正。」。
+- `lib/catalog.ts` `startMode()`：grade C 且 reason 為 subway/tunnel → `auto`。`lib/journey.ts`：`buildLegJourney` 同路段 subway/tunnel 唔再 `warn`；`buildTicketJourney` 對 subway/tunnel 放行，其他 C 仍 block。
+- 測試更新：`lib/matcher.test.ts` 改寫 teleport、GPS 時鐘推算、兩站跳站、subway/tunnel 開始，新增 `underground estimate` 3 項（無 GPS 由上車站推算到提醒及到達、最近 GPS 優先、中途落車站封頂）；`lib/manual.test.ts` 銀座線 `startMode` 改 `auto`；`lib/journey-panel.test.ts` 改為 `not.toContain('data-ticket-start="manual"')`。
+
+驗收（本機）：
+- `npx tsc --noEmit` 通過；`npm test -- --run` 23 檔 230 項全過；`JTR_EXPORT=1 npm run build` 成功 81 檔。
+- 本機 Playwright（420×900，`page.clock`＋geolocation 失敗模擬）：銀座→上野（銀座線，8 站，末広町提醒）開始後標題「定位提醒中・站序推算」、無手動按鈕、`SOURCE estimated`；185 秒後下一站日本橋；提醒點橫額「進入末広町。目的地上野還有 2 站：上野広小路、上野。」（螢幕保護已自動關閉）；再 360 秒後「進入上野。行程結束。」。GPS 正常測試：銀座 fix、京橋 fix 後 400 秒無 fix 推算到神田，上野 fix 到達。
+- 截圖：`v22-underground-start.png`、`v22-underground-trigger.png`、`v22-underground-arrived.png`、`v22-gps-arrived.png`。
+
+驗收（正式站，Chromium 420×900，hasTouch）：
+- 銀座→上野地底模擬：面板冇「手動」字眼、`data-ticket-start="manual"` 0 個；開始後顯示「定位提醒中・站序推算」「位置按上車站、行駛方向及站序推算。」；`SOURCE estimated`、下一站京橋、剩餘 7 站；185 秒後日本橋、剩 6 站；905 秒後橫額「進入末広町。目的地上野還有 2 站：上野広小路、上野。」；再 360 秒後行程結束。
+- `/hk/` 已還原：HTTP 200、MD5 `e89a692518f9f24d5ed280460e656ec9`、標題「港鐵終點提醒」。
+- 截圖：`v22-prod-underground-start.png`、`v22-prod-underground-trigger.png`、`v22-prod-underground-arrived.png`、`v22-prod-hk.png`。
+
+部署及 `/hk/` 404 事件：
+- 首次只上載 4 個改動資產建立 version 22 `1661f19a-a5ea-4ec3-a52d-83316702c35c`（deployment `c622d51e-2e7f-4cf9-87dd-7d8f88747365`，100%）。主要資產全部 200 且 MD5 吻合，但 `/hk/` 回 404——只上載改動資產的新版本唔會自動繼承舊版本未提及的檔案。
+- 補救：用 81 檔完整 manifest 發 `assets-upload-session`，Cloudflare 回 `buckets: []`（全部資產已存在），直接以完成 jwt 建立 version 23 `5382ca3d-c15e-4409-b57f-9d4c9734091a`，deployment `3562ddf9-0ff7-4fe9-8cbc-e29c2b7c97f7`，100%。核對 `/` `680a7a76699178c90e60e4f215720ac2`、`/index.txt` `c9ddf9d4d3a86d409fe51a13e22172e8`、`/404.html` `e4113e2ce8de22f20764713782065eb6`、page chunk `2580824aff1b49cc77195316ab68ca3c`、`/hk/` `e89a692518f9f24d5ed280460e656ec9`、`/route-map/index.html`、`/data/lines.json`、OCR 模型及 Tesseract 全部 HTTP 200，MD5 吻合。
+- 教訓：以後每次建立新 version 必須用當時 `out/` 的完整 manifest，不可只列改動檔案；建立後必須核對 `/hk/` 等未改路徑。
+- 回滾點：version 22 `1661f19a-a5ea-4ec3-a52d-83316702c35c`（deployment `c622d51e-2e7f-4cf9-87dd-7d8f88747365`，注意此版本缺 `/hk/`）、version 21 `ca22e438-5616-43d5-ae8f-5696ac9e9de5`（deployment `79991006-035f-4fc7-87d4-20838a97f600`）、version 20 `81450c25-5084-4571-bf0e-8d1b5e916769`（deployment `f135423e-05a7-43c1-8939-8885b1322e81`）。Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+已知限制：
+- 站序推算依賴 `gapSeconds`；只有 16 條線有公開班表，其餘用預設 180 秒，實際班距不同時推算可能偏早或偏慢。
+- GPS 恢復後會以真實位置重新 anchor；若推算已越過實際位置，畫面可能跳回較前站。
+- 推算只會向前，不會倒退；搭錯方向時要按「重置」重新開始。

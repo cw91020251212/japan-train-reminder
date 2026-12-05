@@ -35,7 +35,7 @@ describe("visible journey next steps", () => {
     expect(html).toContain("設定完成：上車後開始提醒");
     expect(html).toContain("預設：這班是各站停車");
     expect(html).toMatch(/data-ticket-start="gps"[^>]*data-start-ready="true"/);
-    expect(html).toContain('data-ticket-start="manual"');
+    expect(html).not.toContain('data-ticket-start="manual"');
   });
   it("offers endpoint correction and explicit fallback for unsupported continuous geometry", () => {
     const html = panel("品川", "青梅");
@@ -53,7 +53,7 @@ describe("visible journey next steps", () => {
     const html = panel("品川", "静岡", "KODAMA 663");
     expect(html).toMatch(/data-ticket-start="gps"[^>]*data-start-ready="true"/);
     expect(html).not.toMatch(/data-ticket-start="gps"[^>]*disabled/);
-    expect(html).toContain('data-ticket-start="manual"');
+    expect(html).not.toContain('data-ticket-start="manual"');
     expect(html).toContain('data-journey-warning-station="三島"');
     expect(html).toContain('data-journey-warning="on"');
   });

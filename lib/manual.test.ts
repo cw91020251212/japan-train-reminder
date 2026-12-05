@@ -3,10 +3,10 @@ import { CATALOG, searchStations, startMode } from "./catalog";
 import { canManualDestination, isManualReason, manualNext, manualStations, tapManual } from "./manual";
 
 describe("manual subway and tunnel trips", () => {
-  it("keeps GPS start blocked and orders Ginza from the rail geometry", () => {
+  it("starts GPS automatically and still orders Ginza from the rail geometry", () => {
     const ginza = searchStations("銀座").find((row) => row.line === "3号線銀座線" && row.name === "銀座");
     expect(ginza?.reason).toBe("subway");
-    expect(startMode(ginza!)).toBe("blocked");
+    expect(startMode(ginza!)).toBe("auto");
     const stops = manualStations(CATALOG, ginza!);
     expect(stops.map((stop) => stop.name)).toEqual([
       "浅草",

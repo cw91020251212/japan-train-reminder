@@ -377,3 +377,14 @@ export function planAutoTransfer(
     a.walkingM - b.walkingM);
   return routes.slice(0, 8);
 }
+
+/**
+ * Count line changes that actually lead to another train. A final walk from
+ * the last platform to the destination entrance is not another transfer.
+ */
+export function autoRouteTransferCount(route: AutoTransferRoute): number {
+  return route.transfers.filter((link) =>
+    route.legs.some((leg) =>
+      leg.option.origin.id === link.to.id
+      || (link.sameName && leg.option.origin.name === link.to.name))).length;
+}

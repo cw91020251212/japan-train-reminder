@@ -33,10 +33,11 @@ import { answerAsk, initialState, nextPassedIndex, step, type AskAnswer, type Ma
 import { shouldRaiseNotification } from "../lib/notify";
 import { planTransfer } from "../lib/transfer";
 import { sharedTransferOptions } from "../lib/transfer-options";
-import { planAutoTransfer, type AutoTransferRoute } from "../lib/auto-transfer";
+import { autoRouteTransferCount, planAutoTransfer, type AutoTransferRoute } from "../lib/auto-transfer";
 import type { TicketJourney } from "../lib/journey";
 import LineMap from "./LineMap";
 import RouteFlow from "./RouteFlow";
+import AutoRouteDiagram from "./AutoRouteDiagram";
 import TicketJourneyPanel, { type TicketStartKind } from "./TicketJourneyPanel";
 import StationMapPicker from "./StationMapPicker";
 import { validateMapSelection, type MapSelection, type MapStationPoint } from "../lib/map-selection";
@@ -227,6 +228,11 @@ export default function TripApp() {
     () => (transferOn && !autoRoute && riding && selected ? planAutoTransfer(riding, selected) : []),
     [transferOn, autoRoute, riding, selected],
   );
+  const usefulAutoRoutes = useMemo(
+    () => autoRoutes.filter((route) => route.totalStops > 0),
+    [autoRoutes],
+  );
+  const recommendedAutoRoute = usefulAutoRoutes[0] ?? null;
   const secondRows = useMemo(
     () => (secondRiding?.pathId ? stationsOnPath(secondRiding.pathId) : []),
     [secondRiding],
@@ -1465,78 +1471,77 @@ export default function TripApp() {
           {hasUnverifiedTransfer && (
             <p className="note tight">轉乘位置未經程式驗證；仍可開始，請自行核對下一段路線。</p>
           )}
-          {!autoRoute && !changed && !transferStop && riding && selected && autoRoutes.length > 0 && (
-            <div className="panel" data-auto-route="options">
-              <p className="photo-label">自動規劃路線</p>
-              <p className="note tight">
-                由 {riding.name} 去 {selected.name}，找到 {autoRoutes.length} 條 0–2 次轉車路線。點一條就會接好每一段。
-              </p>
-              <div className="results">
-                {autoRoutes.map((route, index) => (
-                  <button
-                    key={route.key}
-                    className="result"
-                    type="button"
-                    data-auto-route={index}
-                    onClick={() => applyAutoRoute(route)}
-                  >
-                    <strong>
-                      {route.transferCount === 0 ? "直達" : `轉 ${route.transferCount} 次`}
-                    </strong>
-                    <small>
-                      {" "}{route.legs.length} 段 · 共 {route.totalStops} 站
-                      {route.walkingM > 0 ? ` · 步行約 ${route.walkingM} 米` : ""}
-                    </small>
-                    {route.transfers.map((link, linkIndex) => (
-                      <small key={`${link.from.id}-${link.to.id}-${linkIndex}`}>
-                        {" "}轉車：{link.from.name} → {link.to.name}
-                        {link.sameName ? "" : "（不同站名）"}
-                        {link.distanceM > 0 ? `，步行約 ${Math.round(link.distanceM)} 米` : ""}
-                      </small>
-                    ))}
-                    {route.legs.map((leg, legIndex) => (
-                      <small key={`${leg.option.key}-${legIndex}`}>
-                        {" "}第 {legIndex + 1} 段：{leg.option.origin.name} → {leg.option.destination.name}
-                        （{leg.option.origin.company} · {leg.option.origin.line}，{Math.max(0, leg.rows.length - 1)} 站）
-                      </small>
-                    ))}
-                    {!route.alertable && <small>有路段太短，未能提前 2 站提醒。</small>}
-                  </button>
-                ))}
+          {!autoRoute && !changed && !transferStop && riding && selected && recommendedAutoRoute && (
+            <div className="panel auto-route-picker" data-auto-route="options">
+              <div className="auto-route-heading">
+                <p className="photo-label">推薦路線</p>
+                <span className="auto-route-summary-pill">
+                  {autoRouteTransferCount(recommendedAutoRoute) === 0 ? "直達" : `轉 ${autoRouteTransferCount(recommendedAutoRoute)} 次`}
+                </span>
               </div>
+              <p className="auto-route-title">{riding.name} → {selected.name}</p>
+              <AutoRouteDiagram route={recommendedAutoRoute} />
+              <button
+                className="action primary auto-route-apply"
+                type="button"
+                data-auto-route="0"
+                onClick={() => applyAutoRoute(recommendedAutoRoute)}
+              >
+                用這條路線
+              </button>
+              {!recommendedAutoRoute.alertable && (
+                <p className="note tight">有路段太短，未能提前 2 站提醒。</p>
+              )}
+              {usefulAutoRoutes.length > 1 && (
+                <details className="auto-route-others">
+                  <summary>其他路線（{usefulAutoRoutes.length - 1}）</summary>
+                  <div className="results">
+                    {usefulAutoRoutes.slice(1).map((route, index) => (
+                      <button
+                        key={route.key}
+                        className="result"
+                        type="button"
+                        data-auto-route={index + 1}
+                        onClick={() => applyAutoRoute(route)}
+                      >
+                        <strong>{autoRouteTransferCount(route) === 0 ? "直達" : `轉 ${autoRouteTransferCount(route)} 次`}</strong>
+                        <small>
+                          {route.totalStops} 站
+                          {route.walkingM > 0 ? ` · 步行約 ${Math.round(route.walkingM)} 米` : ""}
+                        </small>
+                      </button>
+                    ))}
+                  </div>
+                </details>
+              )}
             </div>
           )}
-          {!autoRoute && !changed && !transferStop && riding && selected && autoRoutes.length === 0 && (
-            <p className="note" data-auto-route="none">找不到 0–2 次轉車的自動路線。可在下面手動選轉車站。</p>
+          {!autoRoute && !changed && !transferStop && riding && selected && !recommendedAutoRoute && (
+            <p className="note" data-auto-route="none">找不到有車程的 0–2 次轉車路線。可在下面手動選轉車站。</p>
           )}
           {autoRoute && (
-            <div className="panel" data-auto-route="active">
-              <p className="photo-label">已自動規劃路線</p>
-              <p className="note tight">
-                {autoRoute.origin.name} → {autoRoute.destination.name}
-                {autoRoute.transferCount > 0 ? `，轉 ${autoRoute.transferCount} 次` : "，直達"}
-                ，共 {autoRoute.totalStops} 站。
-              </p>
-              {autoRoute.transfers.map((link, index) => (
-                <p className="note tight" key={`${link.from.id}-${link.to.id}-${index}`}>
-                  {index === 0 && link.from.id === autoRoute.origin.id
-                    ? `先在 ${link.from.name} 步行約 ${Math.round(link.distanceM)} 米到 ${link.to.name}，再上車。`
-                    : `轉車 ${index + 1}：在 ${link.from.name} 落車，步行約 ${Math.round(link.distanceM)} 米到 ${link.to.name}。`}
-                </p>
-              ))}
+            <div className="panel auto-route-active" data-auto-route="active">
+              <div className="auto-route-heading">
+                <p className="photo-label">推薦路線</p>
+                <span className="auto-route-summary-pill">
+                  {autoRouteTransferCount(autoRoute) === 0 ? "直達" : `轉 ${autoRouteTransferCount(autoRoute)} 次`}
+                </span>
+              </div>
+              <p className="auto-route-title">{autoRoute.origin.name} → {autoRoute.destination.name}</p>
+              <AutoRouteDiagram route={autoRoute} activeLegIndex={autoLegIndex} />
               {autoLeg ? (
-                <p className="note tight" data-auto-route="current">
+                <p className="note tight auto-route-current" data-auto-route="current">
                   現在第 {autoLegIndex + 1}/{autoRoute.legs.length} 段：
-                  {autoLeg.option.origin.company} · {autoLeg.option.origin.line}，{autoLeg.option.origin.name} → {autoLeg.option.destination.name}。
-                  {autoLegIndex < autoRoute.legs.length - 1 ? "到站前 2 站會提醒你轉車。" : "到站前 2 站會提醒你落車。"}
-                  {autoLeg.destinationIndex < 2 ? "（這一段太短，未能提前 2 站提醒。）" : ""}
+                  {autoLeg.option.origin.line}，{autoLeg.option.origin.name} → {autoLeg.option.destination.name}。
+                  {autoLegIndex < autoRoute.legs.length - 1 ? "到站前 2 站提醒轉車。" : "到站前 2 站提醒落車。"}
+                  {autoLeg.destinationIndex < 2 ? "這一段太短，未能提前 2 站提醒。" : ""}
                 </p>
               ) : (
-                <p className="note tight" data-auto-route="current">這條路線只需步行，沒有可提醒的車程。</p>
+                <p className="note tight auto-route-current" data-auto-route="current">這條路線只需步行，沒有可提醒的車程。</p>
               )}
               {autoLegIndex < autoRoute.legs.length - 1 && (
                 <button
-                  className="action primary"
+                  className="action primary auto-route-next"
                   type="button"
                   data-auto-route="next"
                   onClick={advanceAutoLeg}

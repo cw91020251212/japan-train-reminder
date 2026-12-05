@@ -383,12 +383,12 @@ function makeFailure(candidate: Candidate, serviceSkip: boolean): RouteFailure {
     };
   }
 
-  if (minTransfers > 2) {
+  if (minTransfers > 3) {
     return {
       ...base,
       kind: "too-many-transfers",
       title: `要轉 ${minTransfers} 次，超過程式上限`,
-      detail: `最短要轉 ${minTransfers} 次${path?.lines.length ? `：${path.lines.join(" → ")}` : ""}。程式最多支援 2 次轉車。`,
+      detail: `最短要轉 ${minTransfers} 次${path?.lines.length ? `：${path.lines.join(" → ")}` : ""}。程式最多支援 3 次轉車。`,
       hint: "可以喺中途轉車站分開兩段行程，或者改揀較近嘅落車站。",
     };
   }

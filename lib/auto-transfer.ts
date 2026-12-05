@@ -8,7 +8,7 @@ import { distanceM } from "./geo";
 import { buildLegJourney, type TicketJourney } from "./journey";
 import { transferGroup } from "./transfer-options";
 
-const MAX_TRANSFERS = 2;
+const MAX_TRANSFERS = 3;
 const MAX_WALK_M = 800;
 const TRANSFER_PENALTY = 8;
 

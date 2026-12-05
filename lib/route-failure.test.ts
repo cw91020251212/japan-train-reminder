@@ -14,13 +14,13 @@ describe("route failure explanations", () => {
     expect(failure.hint).toContain("改揀");
   });
 
-  it("says the shortest path needs more than the two-transfer limit", () => {
-    const failure = explainRouteFailure(searchStationsExact("博多"), searchStationsExact("松山"));
+  it("says the shortest path needs more than the three-transfer limit", () => {
+    const failure = explainRouteFailure(searchStationsExact("青森"), searchStationsExact("松山"));
     expect(failure.kind).toBe("too-many-transfers");
-    expect(failure.minTransfers).toBeGreaterThan(2);
+    expect(failure.minTransfers).toBeGreaterThan(3);
     expect(failure.title).toContain(String(failure.minTransfers));
     expect(failure.linePath?.length).toBeGreaterThan(1);
-    expect(failure.detail).toContain("最多支援 2 次");
+    expect(failure.detail).toContain("最多支援 3 次");
   });
 
   it("detects a known line whose station-order row is not linked", () => {

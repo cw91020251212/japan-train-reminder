@@ -639,3 +639,38 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 - 簡化後「落車站」輸入欄在有行程面板時隱藏；要改站可先按「清除」，或用面板的「在地圖更改落車站」。
 - 斷點圖仍是示意圖，不是地理比例；每邊最多 3 站，其餘以「… 其餘 N 站」表示。
 - 山手線 `x9042` 的中間站多數是合成 grade B 行，因此全程會顯示「站距短，定位可能偏線；會按站序修正。」，屬預期警告，不是失敗。
+
+## 2026-12-06 日本版轉車上限改為 3 次（功能 v25，Workers version 26）
+
+使用者問點解轉車次數要設上限，並指示「改 3 次」。本版只改日本版；香港版 `/hk/` 仍用另一套固定 2 次轉車演算法，未改。
+
+改法：
+- `lib/auto-transfer.ts`：`MAX_TRANSFERS = 2` 改為 `3`。自動轉乘圖搜索而家最多可走 3 條轉乘邊，即最多 4 段車程。
+- `lib/route-failure.ts`：`minTransfers > 2` 改為 `> 3`；detail 由「程式最多支援 2 次轉車」改為「3 次」。3 次轉車的路線會交由自動轉乘面板處理，不再誤報超限。
+- `components/TripApp.tsx`：無路線提示由「0–2 次轉車路線」改為「0–3 次」。
+- 測試：
+  - `lib/auto-transfer.test.ts` 新增博多→松山 3 次轉車：4 段、轉車站久留米／夜明／田川後藤寺、線序九州新幹線→久大線→日田彦山線→糸田線。
+  - `lib/route-failure.test.ts` 改用青森→松山測 4 次以上超限（實際最短 12 次），detail 檢查「最多支援 3 次」。
+
+驗收：
+- `npx tsc --noEmit` 通過；`npm test -- --run` 24 檔 238 項全過；`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。
+- 本機 Playwright（420×900，hasTouch）：
+  - 博多→松山：初段顯示 `data-gap` 斷點圖及「試吓轉線」；按下後出現「推薦路線 · 轉 3 次」、四線路線圖；按「用這條路線」後顯示「第 1/4 段：九州新幹線，博多 → 久留米（轉車）」，連續按「我已轉車，繼續下一段」可依序到 2/4、3/4、4/4（糸田線，田川後藤寺 → 松山（落車））。
+  - 青森→松山：`too-many-transfers`、「要轉 12 次，超過程式上限」；展開「詳細」見「程式最多支援 3 次轉車」。
+- 截圖：`v25-3transfer.png`、`v25-too-many.png`。
+
+驗收（正式站，Chromium 420×900，hasTouch）：
+- 博多→松山：`data-auto-route="options"` 1 個、「轉 3 次」、套用後 1/4→4/4 全部正常。
+- 青森→松山：`KIND too-many-transfers`、「要轉 12 次」、detail「最多支援 3 次」。
+- `/hk/`：HTTP 200，標題「港鐵終點提醒」，MD5 `e89a692518f9f24d5ed280460e656ec9` 未變。
+- 截圖：`v25-prod-3transfer.png`、`v25-prod-too-many.png`。
+
+部署：
+- 以 `out/` 完整 81 檔 manifest 發 `assets-upload-session`，回 3 個 bucket、4 個待上載 hash：`/index.txt` `bc598cf7…`、page chunk `724b2b72…`、`/index.html` `94dbd1ba…`、`/404.html` `915b856c…`；上載後最後一個 bucket 回完成 jwt。
+- 建立 Workers version 26 `8b257bd5-a7c1-4f22-b795-460171f9a105`，deployment `09ee465c-0dae-4299-9f5e-b4a5929be54d`，100%。
+- 正式站以瀏覽器 UA 加 `-L` 核對：`/` `94dbd1ba380caa713d66e29a2fe05502`（6794）、`/index.txt` `bc598cf75462feb586b912ec12705a2c`（3824）、`/404.html` `915b856cbd81fc48bef32a4ed4a05402`（7335）、page chunk `724b2b72331d5c14a382f42c9b9c6707`（137197）、CSS `6810ec62e9d4526c64ac178fb0b55e91`（33119）、`/hk/` `e89a692518f9f24d5ed280460e656ec9`（77515）、`/route-map/map-picker.js` `31cdae403aef522a155036947917b97c`（20025），全部 HTTP 200 且 MD5 吻合。
+- 回滾點：version 25 `01a6bb0c-c233-4328-851d-4dbb7fba9275`（deployment `5b6bb5f9-66a2-4a5e-9422-b05e381e1211`，功能 v24）、version 24 `44e9f7de-0efd-4ca6-b854-9f00f5b79e7f`（deployment `f071429e-2711-4b05-a645-c209728ddb13`，功能 v23）、version 23 `5382ca3d-c15e-4409-b57f-9d4c9734091a`（deployment `3562ddf9-0ff7-4fe9-8cbc-e29c2b7c97f7`，功能 v22，`/hk/` 正常）。Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+已知限制：
+- 轉乘仍然只認同名站、別名轉車站或 800 米內步行轉乘；3 次轉車可能包含長距離步行或同名不同站，實際乘車前要核對路線圖。
+- 香港版仍是最多 2 次轉車，與日本版不同。

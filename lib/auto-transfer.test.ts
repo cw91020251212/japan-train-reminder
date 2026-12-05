@@ -68,6 +68,17 @@ describe("planAutoTransfer", () => {
     expect(route.legs[2].option.destination.name).toBe("羽田空港第1ターミナル");
   });
 
+  it("finds a three-transfer route from 博多 to 松山", () => {
+    const route = firstRoute("博多", "九州新幹線", "松山", "糸田線");
+    expect(route.transferCount).toBe(3);
+    expect(route.legs).toHaveLength(4);
+    expect(route.transfers.map((link) => link.from.name)).toEqual(["久留米", "夜明", "田川後藤寺"]);
+    expect(route.legs.map((leg) => leg.option.origin.line)).toEqual([
+      "九州新幹線", "久大線", "日田彦山線", "糸田線",
+    ]);
+    expect(route.legs[3].option.destination.name).toBe("松山");
+  });
+
   it("handles a direct same-line journey without a transfer", () => {
     const routes = planAutoTransfer(pick("梅田", "御堂筋線"), pick("心斎橋", "御堂筋線"));
     expect(routes.length).toBeGreaterThan(0);

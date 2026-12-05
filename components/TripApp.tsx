@@ -1463,7 +1463,7 @@ export default function TripApp() {
           {!autoRoute && !changed && !transferStop && riding && selected && !recommendedAutoRoute && (
             autoFailure
               ? <div data-auto-route="none"><RouteFailureDiagram failure={autoFailure} /></div>
-              : <p className="note" data-auto-route="none">找不到有車程的 0–2 次轉車路線。可在下面手動選轉車站。</p>
+              : <p className="note" data-auto-route="none">找不到有車程的 0–3 次轉車路線。可在下面手動選轉車站。</p>
           )}
           {autoRoute && (
             <div className="panel auto-route-active" data-auto-route="active">

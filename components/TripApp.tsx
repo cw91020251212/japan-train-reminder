@@ -1121,7 +1121,7 @@ export default function TripApp() {
     transferOn || riding || transferStop || nextLeg || secondRiding || secondStop ||
     mode !== "idle" || banner || hiddenNote,
   );
-  const showDock = mode !== "idle" || Boolean(target && !journeyTicket && !transferOn);
+  const showDock = mode !== "idle" || Boolean(autoRoute) || Boolean(target && !journeyTicket && !transferOn);
 
   function stationResult(station: CatalogStation) {
     return (

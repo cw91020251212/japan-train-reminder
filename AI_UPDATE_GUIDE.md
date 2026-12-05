@@ -674,3 +674,30 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 已知限制：
 - 轉乘仍然只認同名站、別名轉車站或 800 米內步行轉乘；3 次轉車可能包含長距離步行或同名不同站，實際乘車前要核對路線圖。
 - 香港版仍是最多 2 次轉車，與日本版不同。
+
+## 2026-12-06 轉車路線套用後保留「播放示範」（功能 v26，Workers version 27）
+
+使用者指出：用轉車模式並套用推薦路線後，「播放示範」不見了，無法在非日本環境測試轉車行程。
+
+改法：
+- `components/TripApp.tsx`：底部 dock 顯示條件由 `mode !== "idle" || Boolean(target && !journeyTicket && !transferOn)` 改為 `mode !== "idle" || Boolean(autoRoute) || Boolean(target && !journeyTicket && !transferOn)`。套用轉車路線（`autoRoute` 有值）後，dock 保留「開始提醒＋播放示範」，不再被轉車面板遮走。
+
+驗收（本機，Chromium 420×900，hasTouch）：
+- `npx tsc --noEmit` 通過；`npm test -- --run` 24 檔 238 項全過；`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。
+- Playwright 流程：博多→松山 → 轉車面板 → 套用第 1 條路線。套用前 dock 0 個；套用後 dock 1 個，文字「開始提醒／播放示範」。按「播放示範」後顯示「示範播放」、`data-train-source="demo"`，可逐段繼續、可停止；停止後 dock 回復「開始提醒＋播放示範」。
+- 截圖：`v26-transfer-demo.png`。
+
+驗收（正式站，Chromium 420×900，hasTouch）：
+- 同一流程於 `https://japan-train-reminder.pages.dev/` 重跑：套用前 DOCK 0、套用後 DOCK 1；「播放示範」1 個；播放後 SOURCE `demo`、「停止提醒」1 個；停止後示範掣回復。
+- `/hk/`：HTTP 200，標題「港鐵終點提醒」，MD5 `e89a692518f9f24d5ed280460e656ec9` 未變。
+- 截圖：`v26-prod-transfer-demo.png`。
+
+部署：
+- 以 `out/` 完整 81 檔 manifest 發 `assets-upload-session`，回 3 個 bucket、4 個待上載 hash：`/index.txt` `2499ae7c7e2bf4eb6a39c75e827218ae`（3824）、page chunk `d6f93e05f6e7c3508b21027318b27146`（137203）、`/index.html` `4569dceeeb09a892b6d0d55ec8e405ce`（6794）、`/404.html` `086f4c7e4529683cfbcd8e352dd1d49d`（7335）；上載後最後一個 bucket 回完成 jwt。
+- 建立 Workers version 27 `a20cf0dc-a340-4516-bba9-fe3e3efa3401`，deployment `e46dee42-979c-4a3e-8343-7c00a5c852e6`，100%。
+- 正式站以瀏覽器 UA 加 `-L` 核對：`/` `4569dceeeb09a892b6d0d55ec8e405ce`、`/index.txt` `2499ae7c7e2bf4eb6a39c75e827218ae`、`/404.html` `086f4c7e4529683cfbcd8e352dd1d49d`、page chunk `d6f93e05f6e7c3508b21027318b27146`、CSS `6810ec62e9d4526c64ac178fb0b55e91`（33119）、`/hk/` `e89a692518f9f24d5ed280460e656ec9`（77515）、`/route-map/map-picker.js` `31cdae403aef522a155036947917b97c`（20025），全部 HTTP 200 且 MD5 吻合。
+- 回滾點：version 26 `8b257bd5-a7c1-4f22-b795-460171f9a105`（deployment `09ee465c-0dae-4299-9f5e-b4a5929be54d`，功能 v25）、version 25 `01a6bb0c-c233-4328-851d-4dbb7fba9275`（deployment `5b6bb5f9-66a2-4a5e-9422-b05e381e1211`，功能 v24）、version 24 `44e9f7de-0efd-4ca6-b854-9f00f5b79e7f`（deployment `f071429e-2711-4b05-a645-c209728ddb13`，功能 v23）。Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+已知限制：
+- 「播放示範」只模擬列車位置，不會替代實際 GPS；轉車行程示範會按段播放，示範中仍可停止或取消轉車。
+- 轉乘仍只認同名站、別名轉車站或 800 米內步行轉乘；3 次轉車可能包含長距離步行或同名不同站，實際乘車前要核對路線圖。

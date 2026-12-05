@@ -865,3 +865,28 @@ button:focus-visible, input:focus-visible, .ack:focus-within {
 .auto-route-others summary { cursor: pointer; padding: 0.45rem 0; color: var(--muted); font-size: 0.9rem; font-weight: 800; }
 .auto-route-others .results { padding: 0 0 0.2rem; }
 .auto-route-apply, .auto-route-next, .auto-route-current { scroll-margin-bottom: 11rem; }
+
+.route-failure { margin-top: 0.8rem; padding: 0.85rem; border: 2px solid #f0b4b4; border-radius: 14px; background: #fff8f8; }
+.route-failure-head { display: flex; align-items: flex-start; gap: 0.6rem; }
+.route-failure-mark { flex: 0 0 auto; display: grid; place-items: center; width: 2rem; height: 2rem; border-radius: 50%; background: #b4232f; color: #fff; font-size: 1.25rem; font-weight: 900; line-height: 1; }
+.route-failure-title { margin: 0; color: #7a1c24; font-size: 1.08rem; font-weight: 900; line-height: 1.25; }
+.route-failure-detail { margin: 0.25rem 0 0; color: #4b3033; font-size: 0.82rem; line-height: 1.5; }
+.route-failure-diagram { margin-top: 0.75rem; padding: 0.65rem 0.7rem; border: 1px solid #e7c7c9; border-radius: 12px; background: #fff; }
+.route-failure-line { position: relative; }
+.route-failure-line-label { display: flex; align-items: center; gap: 0.4rem; margin: 0 0 0.35rem; color: var(--muted); font-size: 0.78rem; font-weight: 800; }
+.route-failure-role { display: inline-block; padding: 0.08rem 0.4rem; border-radius: 999px; background: #e8eef4; color: var(--navy); font-size: 0.68rem; font-weight: 800; }
+.route-failure-stations { position: relative; margin: 0; padding: 0 0 0 1.25rem; list-style: none; }
+.route-failure-stations::before { content: ""; position: absolute; left: 0.3rem; top: 0.55rem; bottom: 0.55rem; width: 0.28rem; border-radius: 999px; background: var(--failure-color, #d7dee5); }
+.route-failure-stations li { position: relative; display: flex; align-items: center; gap: 0.45rem; min-height: 1.55rem; padding: 0.12rem 0; }
+.route-failure-dot { position: relative; z-index: 1; flex: 0 0 auto; width: 0.72rem; height: 0.72rem; margin-left: -1.12rem; border: 3px solid; border-radius: 50%; box-sizing: border-box; }
+.route-failure-name { color: var(--ink); font-size: 0.95rem; font-weight: 700; line-height: 1.2; }
+.route-failure-stations li.is-endpoint .route-failure-name { color: var(--navy); font-size: 1.12rem; font-weight: 900; }
+.route-failure-badge { margin-left: auto; padding: 0.06rem 0.4rem; border-radius: 999px; background: #123c68; color: #fff; font-size: 0.65rem; font-weight: 800; }
+.route-failure-more { margin: 0.2rem 0 0 1.25rem; color: var(--muted); font-size: 0.72rem; }
+.route-failure-gap { display: flex; align-items: center; gap: 0.35rem; margin: 0.45rem 0; color: #b4232f; }
+.route-failure-gap-line { flex: 1; height: 2px; background: repeating-linear-gradient(90deg, #d77 0 6px, transparent 6px 11px); }
+.route-failure-gap-mark { flex: 0 0 auto; display: grid; place-items: center; width: 1.7rem; height: 1.7rem; border: 2px solid #b4232f; border-radius: 50%; background: #fff; font-weight: 900; }
+.route-failure-gap-label { flex: 0 0 auto; font-size: 0.72rem; font-weight: 900; }
+.route-failure-approach, .route-failure-path { margin: 0.5rem 0 0; color: var(--muted); font-size: 0.75rem; line-height: 1.4; }
+.route-failure-path { color: #254a5f; font-weight: 700; }
+.route-failure-hint { margin: 0.55rem 0 0; padding: 0.5rem 0.6rem; border-radius: 9px; background: #fff1f2; color: #6b252c; font-size: 0.8rem; font-weight: 700; line-height: 1.45; }

@@ -1,6 +1,7 @@
 import { CATALOG, lineFor, searchStationsExact, stationsOnPath, type CatalogStation } from "./catalog";
 import { pointAtChainage, type LineGeom, type LineVertex } from "./geo";
 import type { OcrMatch } from "./ocr-match";
+import { explainRouteFailure, type RouteFailure } from "./route-failure";
 
 export type JourneyOption = {
   key: string;
@@ -21,6 +22,8 @@ export type JourneyProposal = {
   destinationName: string | null;
   options: JourneyOption[];
   reason: "need-origin" | "need-destination" | "same-station" | "coverage-unavailable" | "service-does-not-stop" | null;
+  /** Populated when reason is coverage-unavailable or service-does-not-stop. */
+  failure: RouteFailure | null;
 };
 
 export type TicketJourney = {
@@ -341,7 +344,7 @@ export function proposeTicketJourneys(ticket: OcrMatch, destinationOverride?: st
   identity?: { originIds?: readonly string[]; destinationIds?: readonly string[] }): JourneyProposal {
   const originName = ticket.departureStation;
   const destinationName = destinationOverride === undefined ? ticket.arrivalStation : destinationOverride.trim() || null;
-  const proposal: JourneyProposal = { originName, destinationName, options: [], reason: null };
+  const proposal: JourneyProposal = { originName, destinationName, options: [], reason: null, failure: null };
   if (!originName) return { ...proposal, reason: "need-origin" };
   if (!destinationName) return { ...proposal, reason: "need-destination" };
   if (originName === destinationName) return { ...proposal, reason: "same-station" };
@@ -410,7 +413,14 @@ export function proposeTicketJourneys(ticket: OcrMatch, destinationOverride?: st
       }
     }
   }
-  if (!proposal.options.length) proposal.reason = serviceDoesNotStop ? "service-does-not-stop" : "coverage-unavailable";
+  if (!proposal.options.length) {
+    proposal.reason = serviceDoesNotStop ? "service-does-not-stop" : "coverage-unavailable";
+    const originRows = searchStationsExact(originName).filter((row) =>
+      !identity?.originIds || identity.originIds.includes(row.id));
+    const destinationRows = searchStationsExact(destinationName).filter((row) =>
+      !identity?.destinationIds || identity.destinationIds.includes(row.id));
+    proposal.failure = explainRouteFailure(originRows, destinationRows, { serviceSkip: serviceDoesNotStop });
+  }
   return proposal;
 }
 

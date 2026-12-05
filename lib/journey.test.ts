@@ -60,7 +60,7 @@ describe("ticket journey proposals", () => {
   it.each([1, 2, 3, 4])("preserves fare-ticket %s origin and requests a destination without price inference", (index) => {
     const parsed = interpretTicketDocument(fixtures[index]);
     const proposal = proposeTicketJourneys(parsed);
-    expect(proposal).toEqual({ originName: parsed.departureStation, destinationName: null, options: [], reason: "need-destination" });
+    expect(proposal).toEqual({ originName: parsed.departureStation, destinationName: null, options: [], reason: "need-destination", failure: null });
     expect(parsed.departureStation).not.toBeNull();
     expect(parsed.trainName).toBeNull();
   });
@@ -86,7 +86,10 @@ describe("ticket journey proposals", () => {
 
   it("reports missing Kyoto Shinkansen geometry as coverage, never as a nonexistent direct train", () => {
     expect(searchStationsExact("京都").find((row) => row.line === "東海道新幹線")?.pathId).toBeNull();
-    expect(proposeTicketJourneys(ticket("品川", "京都"))).toEqual({ originName: "品川", destinationName: "京都", options: [], reason: "coverage-unavailable" });
+    expect(proposeTicketJourneys(ticket("品川", "京都"))).toMatchObject({
+      originName: "品川", destinationName: "京都", options: [], reason: "coverage-unavailable",
+      failure: { kind: expect.any(String) },
+    });
   });
 
   it("joins only exact endpoints with the same non-null path, company and line", () => {
@@ -241,7 +244,10 @@ describe("service calls and confirmation", () => {
   });
 
   it.each([["品川", "静岡"], ["小田原", "名古屋"]])("rejects a non-calling Nozomi endpoint %s to %s", (origin, destination) => {
-    expect(proposeTicketJourneys(ticket(origin, destination, "NOZOMI 1"))).toEqual({ originName: origin, destinationName: destination, options: [], reason: "service-does-not-stop" });
+    expect(proposeTicketJourneys(ticket(origin, destination, "NOZOMI 1"))).toMatchObject({
+      originName: origin, destinationName: destination, options: [], reason: "service-does-not-stop",
+      failure: { kind: "service-skip" },
+    });
   });
 
   it("does not build a one-edge reminder, but two service edges can trigger at the origin", () => {

@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { buildTicketJourney, proposeTicketJourneys, type TicketJourney } from "../lib/journey";
 import { getDestinationChoices } from "../lib/destination-choices";
 import type { OcrMatch } from "../lib/ocr-match";
+import RouteFailureDiagram from "./RouteFailureDiagram";
 
 export type TicketStartKind = "gps" | "manual" | "demo";
 
@@ -54,16 +55,17 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
   const reasonText = proposal.reason === "need-origin" ? "還欠上車站，補這一項即可。"
     : proposal.reason === "need-destination" ? `已保留上車站${proposal.originName ? `「${proposal.originName}」` : ""}。請在下方補你要落車的站，票價不會決定目的站。`
     : proposal.reason === "same-station" ? "起站與目的站相同，請核對這趟要去的站。"
-    : proposal.reason === "service-does-not-stop" ? "票面列車種類與目的站停站不吻合，請核對車次或落車站，不能當作直達。"
-    : proposal.reason === "coverage-unavailable" ? "現有資料未能接成連續路段，不代表沒有直達車。可更改起／落車站，或保留落車站改用一般／轉乘設定。"
     : null;
-  const nextStep = !option ? proposal.options.length > 1 ? "下一步：選你乘坐的路段" : "下一步：補齊或更改行程"
+  const failureText = proposal.failure ? `${proposal.failure.title}。${proposal.failure.hint}` : null;
+  const nextStep = !option ? proposal.failure ? "未接得埋：下面係斷點同可行改法。" : proposal.options.length > 1 ? "下一步：選你乘坐的路段" : "下一步：補齊或更改行程"
     : !journey ? option.officialStops || allStops ? "請更改落車站或重新核對停站" : "下一步：核對這班車的停站"
     : journey.startMode === "blocked" ? "設定完成：這段資料不足，未能開始自動提醒"
     : journey.startMode === "warn" ? "設定完成：上車後開始提醒（附近有平行線，GPS 可能對錯線）" : "設定完成：上車後開始提醒";
-  const startProblem = reasonText ?? (!option ? "請先選你正在乘坐的路段。"
+  const startProblem = failureText ?? reasonText ?? (!option ? "請先選你正在乘坐的路段。"
     : !journey ? allStops || option.officialStops ? "停站不足兩站，請更改落車站或重新核對停站。" : "請先核對這班車的停站，才能決定在哪一站提醒。"
     : journey.startMode === "blocked" ? "這段資料不足，未能自動推算位置。" : "附近有平行線，GPS 可能對錯線；仍會照樣開始，程式會按行駛方向及站序修正。");
+  const transferUseful = proposal.reason === "service-does-not-stop"
+    || (proposal.reason === "coverage-unavailable" && proposal.failure?.kind === "data-gap");
   function requestStart() {
     if (gpsReady && journey) { onStart(journey, "gps"); return; }
     setStartAttempted(true);
@@ -113,10 +115,11 @@ export default function TicketJourneyPanel({ ticket, destination, originIds, des
       </div>
       {!option && ticket.trainName && <p className="note tight">{ticket.trainName}{destinationChanged ? "（目的站已改，不能當作新行程列車）" : ""}</p>}
       {reasonText && <p className="note tight" data-journey-reason={proposal.reason}>{reasonText}</p>}
-      {onTransfer && proposal.reason === "coverage-unavailable" && (
+      {proposal.failure && <RouteFailureDiagram failure={proposal.failure} />}
+      {onTransfer && transferUseful && (
         <div className="actions tight">
           <button className="action secondary" data-journey-transfer="on" type="button" onClick={onTransfer}>
-            改用轉線設定
+            試吓轉線設定
           </button>
         </div>
       )}

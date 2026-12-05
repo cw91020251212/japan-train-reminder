@@ -39,7 +39,9 @@ describe("visible journey next steps", () => {
   });
   it("offers endpoint correction and explicit fallback for unsupported continuous geometry", () => {
     const html = panel("品川", "青梅");
-    expect(html).toContain('data-journey-reason="coverage-unavailable"');
+    expect(html).toContain('data-route-failure=');
+    expect(html).toContain('data-route-failure-diagram="on"');
+    expect(html).toContain("未找到連接");
     expect(html).toContain("在地圖更改落車站");
     expect(html).toContain("更改上車站");
     expectResponsiveStart(html);

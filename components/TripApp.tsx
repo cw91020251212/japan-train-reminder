@@ -34,10 +34,12 @@ import { shouldRaiseNotification } from "../lib/notify";
 import { planTransfer } from "../lib/transfer";
 import { sharedTransferOptions } from "../lib/transfer-options";
 import { autoRouteTransferCount, planAutoTransfer, type AutoTransferRoute } from "../lib/auto-transfer";
+import { explainRouteFailure } from "../lib/route-failure";
 import type { TicketJourney } from "../lib/journey";
 import LineMap from "./LineMap";
 import RouteFlow from "./RouteFlow";
 import AutoRouteDiagram from "./AutoRouteDiagram";
+import RouteFailureDiagram from "./RouteFailureDiagram";
 import TicketJourneyPanel, { type TicketStartKind } from "./TicketJourneyPanel";
 import StationMapPicker from "./StationMapPicker";
 import { validateMapSelection, type MapSelection, type MapStationPoint } from "../lib/map-selection";
@@ -231,6 +233,12 @@ export default function TripApp() {
     [autoRoutes],
   );
   const recommendedAutoRoute = usefulAutoRoutes[0] ?? null;
+  const autoFailure = useMemo(
+    () => (transferOn && riding && selected && usefulAutoRoutes.length === 0
+      ? explainRouteFailure([riding], [selected])
+      : null),
+    [transferOn, riding, selected, usefulAutoRoutes.length],
+  );
   const secondRows = useMemo(
     () => (secondRiding?.pathId ? stationsOnPath(secondRiding.pathId) : []),
     [secondRiding],
@@ -1415,7 +1423,7 @@ export default function TripApp() {
       {selected && transferOn && (
         <section className="panel">
           <p className="photo-label">最多轉兩次</p>
-          <p className="note tight">由你揀的上車站自動搜尋 0–2 次轉車路線；也可以下面手動選轉車站。</p>
+          <p className="note tight">{autoFailure ? "自動搜尋 0–2 次轉車路線；下面係邊度斷開。" : "由你揀的上車站自動搜尋 0–2 次轉車路線；也可以下面手動選轉車站。"}</p>
           {hasUnverifiedTransfer && (
             <p className="note tight">轉乘位置未經程式驗證；仍可開始，請自行核對下一段路線。</p>
           )}
@@ -1465,7 +1473,9 @@ export default function TripApp() {
             </div>
           )}
           {!autoRoute && !changed && !transferStop && riding && selected && !recommendedAutoRoute && (
-            <p className="note" data-auto-route="none">找不到有車程的 0–2 次轉車路線。可在下面手動選轉車站。</p>
+            autoFailure
+              ? <div data-auto-route="none"><RouteFailureDiagram failure={autoFailure} /></div>
+              : <p className="note" data-auto-route="none">找不到有車程的 0–2 次轉車路線。可在下面手動選轉車站。</p>
           )}
           {autoRoute && (
             <div className="panel auto-route-active" data-auto-route="active">
@@ -1577,6 +1587,7 @@ export default function TripApp() {
           )}
           {plan?.kind === "need-transfer" && riding?.pathId && (
             <>
+              {autoFailure?.kind !== "no-interchange" && autoFailure?.kind !== "too-many-transfers" && (
               <details open={autoRoutes.length === 0}>
                 <summary>手動選轉車站（可選）</summary>
               {transferChoices.length > 0 && (
@@ -1640,6 +1651,7 @@ export default function TripApp() {
                 ))}
               </div>
               </details>
+              )}
             </>
           )}
           {plan?.kind === "to-transfer" && (

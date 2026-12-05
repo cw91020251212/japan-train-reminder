@@ -535,3 +535,53 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 - 站序推算依賴 `gapSeconds`；只有 16 條線有公開班表，其餘用預設 180 秒，實際班距不同時推算可能偏早或偏慢。
 - GPS 恢復後會以真實位置重新 anchor；若推算已越過實際位置，畫面可能跳回較前站。
 - 推算只會向前，不會倒退；搭錯方向時要按「重置」重新開始。
+
+## 2026-12-05 揀唔到路線要講原因＋畫斷點圖（功能 v23，Workers version 24）
+
+使用者指出：起點／終點揀咗，但兩條線根本駁唔埋、或者該站今日去唔到時，畫面只係一團混亂，冇講原因。要求程式碼最起碼講出「點解去唔到」，最好用圖畫出條線喺邊度斷開，令用家「得個知字」。同時要判斷呢個做法有咩限制。
+
+改法：
+- 新增 `lib/route-failure.ts`：`explainRouteFailure(originRows, destinationRows, {serviceSkip?})` 以 N02 站序建立線路圖（同公司同名站接駁、同公司端點、800 米內同名站轉乘），用 0-1 BFS 找最少轉乘線路，再分七類：
+  - `missing-data`：站序資料不足，連一條線都砌唔到。
+  - `missing-line-data`（同屬 missing-data）：同一條線有一站未連到站序，標題「呢條條線嘅站序資料未齊」。
+  - `same-line-gap`：同一條線站序中間有缺口。
+  - `no-interchange`：兩條線最近嘅站都超過 800 米步行轉乘範圍，會列出最近站名及距離。
+  - `too-many-transfers`：有線路但最少要轉 3 次，超過程式 2 次上限，會列出最短線路。
+  - `data-gap`：線路駁得埋，但中間有站序資料缺口，砌唔出完整車程。
+  - `service-skip`：班表顯示該班車唔停站。
+- 新增 `components/RouteFailureDiagram.tsx`：紅色斷點卡，上車線／落車線各列最多 4 個站（線色圓點），中間虛線「✕ 未找到連接」，下方顯示最近距離、最短線路及可行改法。卡上只有一個 `data-route-failure={kind}`，圖本身 `data-route-failure-diagram="on"`。
+- `lib/line-color.ts`：由 `auto-route-diagram.ts` 抽出 `autoRouteLineColor` 及顏色表，兩張圖共用；`auto-route-diagram.ts` 保留 re-export，舊測試不受影響。
+- `lib/journey.ts`：`JourneyProposal` 新增 `failure: RouteFailure | null`；coverage-unavailable 及 service-does-not-stop 時，按 identity ids 篩選同名站後填 `proposal.failure`。
+- `components/TicketJourneyPanel.tsx`：失敗時顯示斷點圖，`nextStep` 改為「未接得埋：下面係斷點同可行改法。」；「試吓轉線設定」只在 `service-skip`／`data-gap` 出現，因為這兩類仍可能砌出可行轉車路線。
+- `components/TripApp.tsx`：轉乘模式無可用路線時，用 `explainRouteFailure([riding],[selected])` 產生 `autoFailure` 並顯示斷點圖；`no-interchange`／`too-many-transfers` 時隱藏無用的「手動選轉車站」清單，有資料缺口時仍可手動。
+- `app/globals.css`：新增 `.route-failure-*` 紅卡、站線、虛線斷口及提示樣式。
+
+驗收（本機）：
+- `npx tsc --noEmit` 通過；`npm test -- --run` 24 檔 236 項全過；`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。
+- 新增 `lib/route-failure.test.ts` 6 項：線路駁唔埋、轉車超限、同線站序缺口、資料缺口、班次唔停站、資料不足。
+- 本機 Playwright（420×900）：
+  - 品川→青梅（山手線→青梅線）：`no-interchange`，最近「新大久保 ↔ 福生 約 34 公里」，起動掣 disabled，冇「試吓轉線設定」。
+  - 博多→松山（九州新幹線→糸田線）：`too-many-transfers`，「要轉 3 次，超過程式上限」，列出最短線路。
+  - 新宿→所沢（山手線→西武新宿線）：`data-gap`，「最短轉 1 次（山手線→西武鉄道·新宿線），中間有站序資料缺口」；按「試吓轉線設定」後推薦路線正常顯示（高田馬場轉車）。
+- `explainRouteFailure` 單次約 62ms。
+- 截圖：`v23-failure-shinagawa-ome.png`、`v23-failure-hakata-matsuyama.png`、`v23-failure-shinjuku-tokorozawa.png`、`v23-failure-transfer-fixed.png`。
+
+驗收（正式站，Chromium 420×900，hasTouch）：
+- 品川→青梅：`KIND no-interchange`、斷點圖 1 個、「最近距離：新大久保 ↔ 福生，約 34 公里」、冇「試吓轉線設定」。
+- 博多→松山：`KIND too-many-transfers`、「要轉 3 次，超過程式上限」、最短線路四段、冇「試吓轉線設定」。
+- 新宿→所沢：`KIND data-gap`、有「試吓轉線設定」；按下後自動轉乘路線出現（1 個 `data-auto-route="options"`），顯示新宿→高田馬場→所沢、站內步行約 49 米。
+- `/hk/`：HTTP 200，標題「港鐵終點提醒」。
+- 截圖：`v23-prod-shinagawa-ome.png`、`v23-prod-hakata-matsuyama.png`、`v23-prod-shinjuku-tokorozawa.png`、`v23-prod-transfer-fixed.png`、`v23-prod-hk.png`。
+
+部署：
+- 先以 `/tmp/full-manifest.json`（81 檔）發 `assets-upload-session`，回 3 個 bucket、5 個待上載 hash：`/index.txt`、CSS、`/index.html`、page chunk、`/404.html`。上載後最後一個 bucket 回完成 jwt。
+- 建立 Workers version 24 `44e9f7de-0efd-4ca6-b854-9f00f5b79e7f`，deployment `f071429e-2711-4b05-a645-c209728ddb13`，100%。
+- 正式站以瀏覽器 UA 加 `-L` 核對：`/` `45fc9e1c410064bb40cf7720999eef6b`（6930）、`/index.txt` `34bb412b5a3b628bd25fa3961fe84a94`（3824）、`/404.html` `18114fc2126091e00639458431e41c10`（7335）、page chunk `d59a850ea4311e0f7a0b958a3ad7831a`（143831）、CSS `21a89b96d2f1c1d0a6432a53622aa941`（30173）、`/hk/` `e89a692518f9f24d5ed280460e656ec9`（77515）、`/route-map/map-picker.js` `31cdae403aef522a155036947917b97c`（20025），全部 HTTP 200 且 MD5 吻合。
+- 回滾點：version 23 `5382ca3d-c15e-4409-b57f-9d4c9734091a`（deployment `3562ddf9-0ff7-4fe9-8cbc-e29c2b7c97f7`，功能 v22，`/hk/` 正常）、version 22 `1661f19a-a5ea-4ec3-a52d-83316702c35c`（deployment `c622d51e-2e7f-4cf9-87dd-7d8f88747365`，注意缺 `/hk/`）、version 21 `ca22e438-5616-43d5-ae8f-5696ac9e9de5`（deployment `79991006-035f-4fc7-87d4-20838a97f600`）。Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+已知限制：
+- 只用 N02 站序及站名／公司資料，不計車費、班次時刻、月台、閘內外轉乘、步行通道、實時延誤或施工停駛。
+- 轉乘只認同公司同名站、同公司端點，以及 800 米內同名站；超過 800 米當作駁唔埋，會顯示最近距離。
+- 最少轉乘線路最多支援 2 次轉車；3 次以上會如實說「超過程式上限」，不會假裝有路。
+- 班次唔停站資料只在有公開班表的線路可用；其餘線路只能報站序缺口或資料不足。
+- 斷點圖是示意圖，不是地理比例；每邊最多列 4 個代表站，其餘以「… 其餘 N 站」表示。

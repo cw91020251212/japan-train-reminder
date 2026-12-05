@@ -32,8 +32,8 @@ describe("visible journey next steps", () => {
   });
   it("defaults to all-stops and enables start without a confirmation tick", () => {
     const html = panel("品川", "静岡");
-    expect(html).toContain("設定完成：上車後開始提醒");
-    expect(html).toContain("預設：這班是各站停車");
+    expect(html).toContain("開始提醒");
+    expect(html).toContain("各站停車");
     expect(html).toMatch(/data-ticket-start="gps"[^>]*data-start-ready="true"/);
     expect(html).not.toContain('data-ticket-start="manual"');
   });
@@ -44,7 +44,7 @@ describe("visible journey next steps", () => {
     expect(html).toContain("未找到連接");
     expect(html).toContain("在地圖更改落車站");
     expect(html).toContain("更改上車站");
-    expectResponsiveStart(html);
+    expect(html).toContain('data-journey-discard="on"');
   });
   it("does not enable a journey with fewer than two calling-station gaps", () => {
     const html = panel("品川", "新横浜", "KODAMA 663");

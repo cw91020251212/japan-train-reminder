@@ -585,3 +585,57 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 - 最少轉乘線路最多支援 2 次轉車；3 次以上會如實說「超過程式上限」，不會假裝有路。
 - 班次唔停站資料只在有公開班表的線路可用；其餘線路只能報站序缺口或資料不足。
 - 斷點圖是示意圖，不是地理比例；每邊最多列 4 個代表站，其餘以「… 其餘 N 站」表示。
+
+## 2026-12-06 簡化介面＋修正山手線直達誤報（功能 v24，Workers version 25）
+
+使用者指出介面太複雜，未開始已經有一大堆文字、解釋、免責條款。本版目標是「一打開就知做乜」：首頁只留入口，選站後只留已選站，失敗只留斷點圖及最近距離，底部只留一個開始掣，其餘收進「詳細」「更多」或文字連結。
+
+改法：
+- `app/page.tsx`：地方選擇頁只剩標題「終點前提醒」及「日本 ›」「香港 ›」，刪除說明文字。
+- `components/TripApp.tsx`：
+  - 首頁兩個大掣「沿線揀站」「車票相片」；「地圖自由揀站」改細文字連結；刪除「畫面保持開啟」「輸入目的站，或拍車票帶入行程。」等長說明及 `top-scan-actions`／`map-actions`／`map-actions-note`。
+  - 選站後只顯示已選站，其他結果收進「其他結果（N）」details；已選站卡不再顯示「已選」。
+  - 目的地欄位一律叫「落車站」，placeholder「輸入站名，例如 青梅」；有行程面板或已在地圖揀落車站時，隱藏重複的落車站輸入欄。
+  - 刪除底部「繼續設定／開始提醒」setup dock；`showDock = mode !== "idle" || Boolean(target && !journeyTicket && !transferOn)`，dock 只留一個大掣「開始提醒」及文字「播放示範」，行車時只留「停止提醒」。
+  - 轉線面板只留「轉線」標題、當前段「第 n/m 段：線，A → B（轉車／落車）」、短句提示；「要轉線」「取消」改文字掣。
+  - 設定 details 標題「設定」，只在有行程資料時顯示；通知說明縮成「離開畫面會暫停定位。」。
+- `components/TicketJourneyPanel.tsx`：
+  - 刪除 `photo-label`、`nextStep` 及綠色「下一步」框；車站卡下「更改上車站／在地圖更改落車站」改文字掣。
+  - `reasonText` 改短句「補上車站。」「補落車站。」「上車同落車站相同。」；「試吓轉線」改文字掣；多路段只顯示「邊段？」。
+  - 停站設定收進 `<details>`（summary「停站設定：各站停車」）；提醒句「在「X」提醒落車」；停站列表收進「睇停站（N 站）」。
+  - 失敗時完全隱藏「開始提醒」掣，避免無用的 disabled 按鈕；成功時只有一個 `journey-start`「開始提醒」，另有「示範」文字掣；「更多」details 內放「改用轉乘設定」。
+  - 刪除票面列車收窄提示、`hasUnverifiedTransfer` 提示等長解釋。
+- `components/RouteFailureDiagram.tsx`：標題旁不再顯示 detail；只留「最近：A ↔ B · 34 公里」「最短：…」；detail 及 hint 收進「詳細」details；每邊最多 3 站（`lib/route-failure.ts` `MAX_DIAGRAM_STOPS = 3`），其餘顯示「… 其餘 N 站」。
+- `app/globals.css`：新增 `.place-pick`、`.home-actions`、`.text-button`、`.map-free`、`.mini-warn`、`.journey-edit`、`.journey-reason`、`.journey-line`、`.journey-choices`、`.journey-start`、`.journey-demo`、`.journey-transfer`、`.journey-stop-choice`、`.result-alternatives`、`.transfer-link` 等簡化樣式；斷點圖縮細（每行 1.35rem、0.9rem 字）。
+
+山手線直達誤報修正：
+- 成因：山手線 `x9042` 的 `pathRows` 只有 17 行（品川→田端），但幾何有 30 站（東京→品川）；品川在 `pathRows` 排第 0，`lineIndex` 卻是 6。舊檢查 `pathRows.length !== source.stations.length` 直接否決，令品川→田端永遠報 `same-line-gap`。
+- `lib/journey.ts` `proposeTicketJourneys`：改用 `rowAt(lineIndex)` 以 id 對上起點／終點，逐行檢查 `source.stations[row.lineIndex].name` 與行名一致；按 `lineIndex` 切片，缺行以 grade B 合成。只有 `pathRows` 長度與幾何一致且名稱逐行吻合時，才用 path 次序。
+- `buildLegJourney` 同線分支亦加 `aligned` 判斷：`pathRows.length === source.stations.length` 且名稱逐行吻合才用 path 次序，否則用 `lineIndex`；known map 相應切換。
+- `buildTicketJourney`：合成行（`originalById` 找不到）若 grade B，改為 `warn` 而非 `blocked`；grade C `short` 亦改為 `warn`，與 `buildLegJourney` 一致。結果品川→田端顯示 17 站直達、提醒點「巣鴨」、`startMode: "warn"`，可正常開始。
+- 新增 `lib/journey.test.ts` 回歸測試：品川→田端 `options` 有山手線、17 行、首站品川、末站田端、`buildTicketJourney(..., { allStops: true }).startMode === "warn"`。
+
+測試：
+- `npx tsc --noEmit` 通過；`npm test -- --run` 24 檔 237 項全過；`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。
+- 本機 Playwright（420×900，hasTouch）：
+  - 首頁只有「終點前提醒／沿線揀站／車票相片／地圖自由揀站／落車站」，`DOCK 0`、`SETTINGS 0`。
+  - 揀青梅：只顯示「青梅／東日本旅客鉄道·青梅線／其他結果（2）／要轉線」，dock「開始提醒＋播放示範」。
+  - 品川→青梅（地圖 postMessage）：`no-interchange` 斷點圖 3 站、「最近：新大久保 ↔ 福生 · 34 公里」、詳細收起、無開始掣、無重複落車站輸入欄。
+  - 品川→田端：直達面板、17 站、提醒點「巣鴨」、`START READY true`、只有一個「開始提醒」。
+- 截圖：`v24-home.png`、`v24-picked.png`、`v24-failure.png`、`v24-direct.png`。
+
+驗收（正式站，Chromium 420×900，hasTouch）：
+- 首頁、揀青梅、品川→青梅 `KIND no-interchange`、品川→田端直達 `START READY true`，全部與本機一致。
+- `/hk/`：HTTP 200，標題「港鐵終點提醒」，MD5 `e89a692518f9f24d5ed280460e656ec9` 未變。
+- 截圖：`v24-prod-home.png`、`v24-prod-picked.png`、`v24-prod-failure.png`、`v24-prod-direct.png`、`v24-prod-hk.png`。
+
+部署：
+- 以 `out/` 完整 81 檔 manifest 發 `assets-upload-session`，回 3 個 bucket、5 個待上載 hash：`/index.txt` `240c51fa…`、page chunk `e18da13d…`、`/index.html` `eacbd330…`、`/404.html` `b6ec84ec…`、CSS `6810ec62…`；上載後最後一個 bucket 回完成 jwt。
+- 建立 Workers version 25 `01a6bb0c-c233-4328-851d-4dbb7fba9275`，deployment `5b6bb5f9-66a2-4a5e-9422-b05e381e1211`，100%。
+- 正式站以瀏覽器 UA 加 `-L` 核對：`/` `eacbd330e9c6859484f547c4d4f023b7`（6794）、`/index.txt` `240c51fa7af24094777b17e80bf0fda2`（3824）、`/404.html` `b6ec84ec602d1ec50d1b586bfdb6d002`（7335）、page chunk `e18da13dc011edde21483035257aa12b`（137197）、CSS `6810ec62e9d4526c64ac178fb0b55e91`（33119）、`/hk/` `e89a692518f9f24d5ed280460e656ec9`（77515）、`/route-map/map-picker.js` `31cdae403aef522a155036947917b97c`（20025），全部 HTTP 200 且 MD5 吻合。
+- 回滾點：version 24 `44e9f7de-0efd-4ca6-b854-9f00f5b79e7f`（deployment `f071429e-2711-4b05-a645-c209728ddb13`，功能 v23）、version 23 `5382ca3d-c15e-4409-b57f-9d4c9734091a`（deployment `3562ddf9-0ff7-4fe9-8cbc-e29c2b7c97f7`，功能 v22，`/hk/` 正常）、version 22 `1661f19a-a5ea-4ec3-a52d-83316702c35c`（deployment `c622d51e-2e7f-4cf9-87dd-7d8f88747365`，注意缺 `/hk/`）。Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+已知限制：
+- 簡化後「落車站」輸入欄在有行程面板時隱藏；要改站可先按「清除」，或用面板的「在地圖更改落車站」。
+- 斷點圖仍是示意圖，不是地理比例；每邊最多 3 站，其餘以「… 其餘 N 站」表示。
+- 山手線 `x9042` 的中間站多數是合成 grade B 行，因此全程會顯示「站距短，定位可能偏線；會按站序修正。」，屬預期警告，不是失敗。

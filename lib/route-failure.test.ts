@@ -44,8 +44,8 @@ describe("route failure explanations", () => {
     const failure = explainRouteFailure(searchStationsExact("小田原"), searchStationsExact("名古屋"), { serviceSkip: true });
     expect(failure.kind).toBe("service-skip");
     expect(failure.title).toContain("唔停");
-    expect(failure.origin?.stations.length).toBeLessThanOrEqual(4);
-    expect(failure.destination?.stations.length).toBeLessThanOrEqual(4);
+    expect(failure.origin?.stations.length).toBeLessThanOrEqual(3);
+    expect(failure.destination?.stations.length).toBeLessThanOrEqual(3);
   });
 
   it("formats metres and kilometres for the diagram", () => {

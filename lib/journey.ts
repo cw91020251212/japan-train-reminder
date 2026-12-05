@@ -204,15 +204,28 @@ export function buildLegJourney(
       origin.lineIndex !== null && destination.lineIndex !== null) {
     const source = lineFor(origin.pathId);
     if (source) {
-      const sign = destination.lineIndex > origin.lineIndex ? 1 : -1;
+      const pathRows = stationsOnPath(origin.pathId);
+      const originAt = pathRows.findIndex((row) => row.id === origin.id);
+      const destinationAt = pathRows.findIndex((row) => row.id === destination.id);
+      // A few long N02 paths carry a lineIndex that is not the array index
+      // (山手線 品川 is 6 but sits at index 0). Use the actual row position when
+      // the path rows and geometry line up; otherwise keep the old lineIndex.
+      const aligned = pathRows.length === source.stations.length &&
+        originAt >= 0 && destinationAt >= 0 &&
+        pathRows.every((row, index) => row.name === source.stations[index].name);
+      const startAt = aligned ? originAt : origin.lineIndex;
+      const endAt = aligned ? destinationAt : destination.lineIndex;
+      const sign = endAt > startAt ? 1 : -1;
       const indices: number[] = [];
-      for (let index = origin.lineIndex; ; index += sign) {
+      for (let index = startAt; ; index += sign) {
         indices.push(index);
-        if (index === destination.lineIndex) break;
+        if (index === endAt) break;
       }
       const line = selectGeometry(source, indices);
       if (line) {
-        const known = new Map(stationsOnPath(origin.pathId).map((row) => [row.lineIndex, row]));
+        const known = aligned
+          ? new Map(pathRows.map((row, index) => [index, row] as const))
+          : new Map(pathRows.map((row) => [row.lineIndex, row] as const));
         const rows: CatalogStation[] = indices.map((index, localIndex) => {
           const row = known.get(index);
           if (row) return { ...row, lineIndex: localIndex };
@@ -362,10 +375,12 @@ export function proposeTicketJourneys(ticket: OcrMatch, destinationOverride?: st
       const source = lineFor(origin.pathId);
       if (!source) continue;
       const pathRows = stationsOnPath(origin.pathId);
-      // Only exact, complete station-to-geometry alignment can supply an ordered journey.
-      if (pathRows.length !== source.stations.length || pathRows.some((row, index) =>
-        row.lineIndex !== index || row.name !== source.stations[index].name || row.company !== origin.company || row.line !== origin.line)) continue;
-      if (pathRows[origin.lineIndex]?.id !== origin.id || pathRows[destination.lineIndex]?.id !== destination.id) continue;
+      // lineIndex is an index into the line geometry, not necessarily into the
+      // shorter pathRows array (山手線 品川 is lineIndex 6 in a 17-row path).
+      const rowAt = (index: number) => pathRows.find((row) => row.lineIndex === index) ?? null;
+      if (rowAt(origin.lineIndex)?.id !== origin.id || rowAt(destination.lineIndex)?.id !== destination.id) continue;
+      if (pathRows.some((row) => row.lineIndex === null || source.stations[row.lineIndex]?.name !== row.name ||
+        row.company !== origin.company || row.line !== origin.line)) continue;
       const direction = destination.lineIndex > origin.lineIndex ? "forward" : "reverse";
       const sign = direction === "forward" ? 1 : -1;
       const indices: number[] = [];
@@ -375,7 +390,20 @@ export function proposeTicketJourneys(ticket: OcrMatch, destinationOverride?: st
       }
       const baseLine = selectGeometry(source, indices);
       if (!baseLine) continue;
-      const rows = indices.map((index, localIndex) => ({ ...pathRows[index], lineIndex: localIndex }));
+      const rows = indices.map((index, localIndex) => {
+        const row = rowAt(index);
+        return row ? { ...row, lineIndex: localIndex } : {
+          id: `${origin.pathId}:${index}`,
+          name: source.stations[index].name,
+          company: origin.company,
+          line: origin.line,
+          grade: "B" as const,
+          reason: "dense" as const,
+          rideable: false,
+          pathId: origin.pathId,
+          lineIndex: localIndex,
+        };
+      });
       let officialStops: string[] | null = null;
       if (family && family !== "hikari" && origin.line === "東海道新幹線") {
         const from = TOKAIDO.indexOf(origin.name);
@@ -445,16 +473,23 @@ export function buildTicketJourney(
   const pathIds = option.pathIds ?? (option.origin.pathId ? [option.origin.pathId] : []);
   for (const row of option.rows) {
     const original = originalById.get(row.id);
-    if (!original || original.pathId === null || original.lineIndex === null ||
-        !pathIds.includes(original.pathId) || original.company !== option.origin.company ||
-        original.grade === "C" && original.reason !== "subway" && original.reason !== "tunnel" ||
-        !(original.grade === "A" && original.reason === "auto" && original.rideable ||
-          original.grade === "B" && (original.reason === "dense" || original.reason === "parallel") ||
-          original.grade === "C" && (original.reason === "subway" || original.reason === "tunnel"))) {
+    // A long N02 path can omit intermediate rows. Those synthesized rows are
+    // grade B by line order, so they warn instead of blocking the whole ride.
+    if (!original) {
+      if (row.grade === "B") { startMode = "warn"; continue; }
       startMode = "blocked";
       break;
     }
-    if (original.grade === "B") startMode = "warn";
+    if (original.pathId === null || original.lineIndex === null ||
+        !pathIds.includes(original.pathId) || original.company !== option.origin.company ||
+        original.grade === "C" && original.reason !== "subway" && original.reason !== "tunnel" && original.reason !== "short" ||
+        !(original.grade === "A" && original.reason === "auto" && original.rideable ||
+          original.grade === "B" && (original.reason === "dense" || original.reason === "parallel") ||
+          original.grade === "C" && (original.reason === "subway" || original.reason === "tunnel" || original.reason === "short"))) {
+      startMode = "blocked";
+      break;
+    }
+    if (original.grade === "B" || original.reason === "short") startMode = "warn";
   }
   const destinationIndex = names.length - 1;
   return {

@@ -106,6 +106,18 @@ describe("ticket journey proposals", () => {
     expect(proposeTicketJourneys(ticket("品川", "青梅", null)).reason).toBe("coverage-unavailable");
   });
 
+  it("uses the line geometry index for a long path whose station rows start above zero", () => {
+    const proposal = proposeTicketJourneys(ticket("品川", "田端", null));
+    expect(proposal.reason).toBeNull();
+    expect(proposal.failure).toBeNull();
+    const selected = proposal.options.find((candidate) => candidate.origin.line === "山手線");
+    expect(selected).toBeDefined();
+    expect(selected!.baseLine.stations[0].name).toBe("品川");
+    expect(selected!.baseLine.stations.at(-1)?.name).toBe("田端");
+    expect(selected!.rows).toHaveLength(17);
+    expect(buildTicketJourney(selected!, { allStops: true })).toMatchObject({ startMode: "warn" });
+  });
+
   it("connects 鳥羽 to 松阪 through the same-company 鳥羽線 and 山田線 without asking which 松阪", () => {
     const proposal = proposeTicketJourneys(ticket("鳥羽", "松阪", null));
     expect(proposal.reason).toBeNull();

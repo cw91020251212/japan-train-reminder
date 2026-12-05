@@ -153,7 +153,6 @@ export default function TripApp() {
   const [notifyPerm, setNotifyPerm] = useState<NotificationPermission | "unsupported">("default");
   const [screenSaverOpen, setScreenSaverOpen] = useState(false);
   const confirmRef = useRef<HTMLElement>(null);
-  const cameraRef = useRef<HTMLInputElement>(null);
   const fileRef = useRef<HTMLInputElement>(null);
   const audioRef = useRef<AudioContext | null>(null);
   const timerRef = useRef<number | null>(null);
@@ -199,7 +198,6 @@ export default function TripApp() {
   const destinationIndex = activeTicketJourney?.destinationIndex ?? target?.lineIndex ?? null;
   const starting = activeTicketJourney?.startMode ?? (target ? startMode(target) : "blocked");
   const ticketDestinationActive = Boolean(journeyTicket && query.trim() && query.trim() === (journeyTicket.arrivalStation ?? "").trim());
-  const hasUnverifiedTransfer = Boolean(!autoRoute && transferOn && plan && "target" in plan && plan.kind !== "direct");
   const canRun = (starting === "auto" || starting === "warn") && !journeyTicket;
   const manualRows = useMemo(
     () => activeTicketJourney?.rows ?? (target ? manualStations(CATALOG, target, true) : []),
@@ -334,7 +332,6 @@ export default function TripApp() {
       if (ocrAbortRef.current === controller) {
         ocrAbortRef.current = null;
         setOcrBusy(false);
-        if (cameraRef.current) cameraRef.current.value = "";
         if (fileRef.current) fileRef.current.value = "";
       }
     }
@@ -1037,7 +1034,6 @@ export default function TripApp() {
     resetManual();
     resetMatcher();
     setClockNow(Date.now());
-    if (cameraRef.current) cameraRef.current.value = "";
     if (fileRef.current) fileRef.current.value = "";
   }
 
@@ -1125,6 +1121,34 @@ export default function TripApp() {
     transferOn || riding || transferStop || nextLeg || secondRiding || secondStop ||
     mode !== "idle" || banner || hiddenNote,
   );
+  const showDock = mode !== "idle" || Boolean(target && !journeyTicket && !transferOn);
+
+  function stationResult(station: CatalogStation) {
+    return (
+      <button
+        key={station.id}
+        data-station-id={station.id}
+        className={selected?.id === station.id ? "result active" : "result"}
+        onClick={() => {
+          stopMoving();
+          setMode("idle");
+          setActiveTicketJourney(null);
+          setSelected(station);
+          if (journeyTicket) setQuery(station.name);
+          clearTransfer();
+          resetMatcher();
+          setBanner(null);
+        }}
+        type="button"
+      >
+        {station.name}
+        <small>
+          {station.company} · {station.line}
+          {station.rideable ? "" : ` · ${REASON_LABEL[station.reason]}`}
+        </small>
+      </button>
+    );
+  }
 
   return (
     <main className="app">
@@ -1233,24 +1257,15 @@ export default function TripApp() {
       <>
       <header className="top">
         <div className="top-heading">
-          <div>
-            <p className="kicker">畫面保持開啟</p>
-            <h1>終點前提醒</h1>
-          </div>
-          {hasTripData && <button className="top-reset" type="button" onClick={resetTrip}>重新試</button>}
+          <h1>終點前提醒</h1>
+          {hasTripData && <button className="top-reset" type="button" onClick={resetTrip}>清除</button>}
         </div>
-        <p>輸入目的站，或拍車票帶入行程。</p>
-        <div className="top-scan-actions">
-          <button className="secondary" type="button" disabled={ocrBusy} onClick={() => cameraRef.current?.click()}>拍車票</button>
-          <button className="secondary" type="button" disabled={ocrBusy} onClick={() => fileRef.current?.click()}>選相片</button>
-          {ocrBusy && <button className="stop" type="button" onClick={() => ocrAbortRef.current?.abort()}>取消辨識</button>}
-        </div>
-        <div className="map-actions">
+        <div className="home-actions">
           <button className="map-launcher" data-line-picker-open="on" type="button" disabled={ocrBusy} onClick={() => openMap("origin")}>沿線揀站</button>
-          <button className="map-launcher secondary" data-map-open="on" type="button" disabled={ocrBusy} onClick={() => openMap()}>地圖自由揀站</button>
+          <button className="secondary" data-photo-open="on" type="button" disabled={ocrBusy} onClick={() => fileRef.current?.click()}>車票相片</button>
         </div>
-        <p className="map-actions-note">沿線揀站：先揀上車站，再從該線車站清單揀落車站。</p>
-        <input ref={cameraRef} type="file" accept="image/*" capture="environment" hidden onChange={(event) => void onPhoto(event.target.files?.[0])} />
+        <button className="text-button map-free" data-map-open="on" type="button" disabled={ocrBusy} onClick={() => openMap()}>地圖自由揀站</button>
+        {ocrBusy && <button className="text-button cancel-ocr" type="button" onClick={() => ocrAbortRef.current?.abort()}>取消辨識</button>}
         <input ref={fileRef} type="file" accept="image/*" hidden onChange={(event) => void onPhoto(event.target.files?.[0])} />
         {ocrNote && <p className="note ocr-status" role="status" aria-live="polite">{ocrNote}</p>}
         {ocrBusy && <div className="ocr-progress"><progress aria-label="車票辨識進度" max={100} value={ocrProgress} /><span>{ocrProgress}%</span></div>}
@@ -1258,7 +1273,7 @@ export default function TripApp() {
       {canConfirmHere && !stationNowChoice && (
         <section className="panel station-now-panel" data-station-now="offer">
           <p className="photo-label">相片讀到「{ocrExactName}」</p>
-          <p className="note tight">如果呢個係你而家所在嘅站，按一下用定位確認；如果係落車站，下面已幫你填好，可直接核對。只有一個同名站會即時確認；多個同名站會排最近，唔確定就列出畀你揀。</p>
+          <p className="note tight">係你而家呢站？</p>
           <div className="actions">
             <button className="action primary" type="button" data-station-now-button="on" disabled={stationNowBusy} onClick={() => void confirmHereFromPhoto()}>
               {stationNowBusy ? "用定位核對中..." : "我而家喺呢站，用定位確認"}
@@ -1308,27 +1323,25 @@ export default function TripApp() {
         <section className="panel ticket-journey" data-map-next="origin">
           <p className="photo-label">下一步：補上車站</p>
           <h2 className="journey-route">落車站：{mapDestination.name}</h2>
-          <p className="note tight">還欠你在哪一站上車，揀好後即可核對停站及開始提醒。</p>
           <div className="actions">
             <button className="action primary" data-map-choose-origin="on" type="button" disabled={ocrBusy} onClick={() => openMap("origin")}>在地圖揀上車站</button>
-            <button className="secondary" type="button" disabled={ocrBusy} onClick={() => cameraRef.current?.click()}>拍車票帶入起站</button>
-            <button className="secondary" type="button" disabled={ocrBusy} onClick={() => fileRef.current?.click()}>選車票相片</button>
+            <button className="secondary" data-photo-open="on" type="button" disabled={ocrBusy} onClick={() => fileRef.current?.click()}>車票相片</button>
           </div>
           <button className="secondary" type="button" onClick={() => openMap()}>更改落車站</button>
-          <details className="app-details"><summary>其他設定方式</summary><button className="secondary" type="button" onClick={discardTicket}>保留落車站，改用一般／轉乘設定</button></details>
+          <button className="text-button" type="button" onClick={discardTicket}>保留落車站，改用轉乘設定</button>
         </section>
       </div>}
       {activeTicketJourney && mode === "idle" && bannerWarn && banner && <div className="panel" ref={gpsFailureRef}>
         <p className="ride-alert warn" role="alert" aria-live="assertive" data-gps-failure="on">{banner}</p>
       </div>}
-      <div className="panel">
+      {!journeyTicket && !(mapDestination && !mapGeneral) && <div className="panel">
         <label className="field">
-          {journeyTicket?.departureStation ? `落車站（上車站已保留：${journeyTicket.departureStation}）` : "目的站"}
+          落車站
           <input
             data-destination-input="on"
             value={query}
             disabled={ocrBusy}
-            placeholder="例如 青梅 或 新宿"
+            placeholder="輸入站名，例如 青梅"
             onChange={(event) => {
               setQuery(event.target.value);
               setMapDestination(null);
@@ -1340,11 +1353,10 @@ export default function TripApp() {
             }}
           />
         </label>
-        {mapDestination && mapGeneral && <p className="note tight">已保留地圖落車站「{mapDestination.name}」，起站／車票行程已解除。請核對並選你乘坐的路線。</p>}
-      </div>
+        {mapDestination && mapGeneral && <p className="note tight">已保留落車站「{mapDestination.name}」。</p>}
+      </div>}
       {selected && (
         <section className="confirm" ref={confirmRef}>
-          <p className="photo-label">已選</p>
           <p className="confirm-name">{selected.name}</p>
           <p className="confirm-meta">
             {selected.company} · {selected.line}
@@ -1352,81 +1364,57 @@ export default function TripApp() {
         </section>
       )}
       {target && starting === "blocked" && target.grade === "C" && !isManualReason(target.reason) && (
-        <p className="note">{REASON_LABEL[target.reason]}。這筆仍在目錄裡，不能開始。</p>
+        <p className="note">{REASON_LABEL[target.reason]}</p>
       )}
       {target && starting === "blocked" && target.grade !== "C" && destinationIndex !== null && destinationIndex < LEAD && (
-        <p className="note">這站往回數不到 2 站，不能提前 2 站提醒。請選這條路段上更後面的站。</p>
+        <p className="note">呢站太近線頭，揀後面嘅站。</p>
       )}
       {starting === "warn" && (
-        <div className="banner warn">
-          <p>這段站距短，或跟別的線靠得很近。定位可能對到旁邊的路線，提醒可能響錯。</p>
-          <p className="note tight">不需要再確認；仍可開始，程式會按行駛方向及站序修正位置。</p>
-        </div>
+        <p className="mini-warn">站距短，定位可能偏線；會按站序修正。</p>
       )}
-      {(!mapDestination || mapGeneral) && !ticketDestinationActive && <div className="results">
-        {results.map((station) => (
-          <button
-            key={station.id}
-            data-station-id={station.id}
-            className={selected?.id === station.id ? "result active" : "result"}
-            onClick={() => {
-              stopMoving();
-              setMode("idle");
-              setActiveTicketJourney(null);
-              setSelected(station);
-              if (journeyTicket) setQuery(station.name);
-              clearTransfer();
-              resetMatcher();
-              setBanner(null);
-            }}
-            type="button"
-          >
-            {station.name}
-            <small>
-              {station.company} · {station.line}
-              {station.rideable ? "" : ` · ${REASON_LABEL[station.reason]}`}
-            </small>
-          </button>
-        ))}
-      </div>}
+      {(!mapDestination || mapGeneral) && !ticketDestinationActive && (
+        selected ? (
+          results.length > 1 ? (
+            <details className="result-alternatives">
+              <summary>其他結果（{results.filter((station) => station.id !== selected.id).length}）</summary>
+              <div className="results">{results.filter((station) => station.id !== selected.id).map(stationResult)}</div>
+            </details>
+          ) : null
+        ) : (
+          <div className="results">{results.map(stationResult)}</div>
+        )
+      )}
       {query.trim() !== "" && results.length === 0 && (
         <p className="note">
-          {ocrExactName ? `目錄沒有與票面「${ocrExactName}」完全相同${ocrLines ? "且符合票面列車路線" : ""}的站；不以模糊結果代替。` : "沒有這個站名。"}
+          {ocrExactName ? `搵唔到「${ocrExactName}」${ocrLines ? "喺呢條線" : ""}。` : "搵唔到呢個站。"}
         </p>
       )}
-      {ocrLines && <p className="note">票面列車「{ocrResult?.trainName}」已將候選收窄至東海道／山陽新幹線；仍要你點選核對，不會自動啟動。</p>}
       {ocrExactName && results.length > 1 && !ticketDestinationActive && (
-        <p className="note">目錄中有 {results.length} 筆完全同名站，請核對公司與路線；程式不會替你猜其中一筆。</p>
+        <p className="note">有 {results.length} 個同名站，揀正確公司／路線。</p>
       )}
       {!ocrExactName && stationSearchHasMore(query) && (
-        <p className="note">結果超過 40 筆，目前只顯示前 40 筆。請輸入更完整的站名，避免漏看候選。</p>
+        <p className="note">只顯示前 40 個，請輸入更完整站名。</p>
       )}
       {selected && !transferOn && !activeTicketJourney && (
-        <div className="actions tight">
-          <button
-            className="secondary"
-            type="button"
-            onClick={() => {
-              stopMoving();
-              setMode("idle");
-              clearTransfer();
-              setTransferOn(true);
-              resetMatcher();
-            }}
-          >
-            轉線（目的站不在這條線上）
-          </button>
-        </div>
+        <button
+          className="text-button transfer-link"
+          type="button"
+          onClick={() => {
+            stopMoving();
+            setMode("idle");
+            clearTransfer();
+            setTransferOn(true);
+            resetMatcher();
+          }}
+        >
+          要轉線
+        </button>
       )}
       </>
       )}
       {selected && transferOn && (
         <section className="panel">
-          <p className="photo-label">最多轉兩次</p>
-          <p className="note tight">{autoFailure ? "自動搜尋 0–2 次轉車路線；下面係邊度斷開。" : "由你揀的上車站自動搜尋 0–2 次轉車路線；也可以下面手動選轉車站。"}</p>
-          {hasUnverifiedTransfer && (
-            <p className="note tight">轉乘位置未經程式驗證；仍可開始，請自行核對下一段路線。</p>
-          )}
+          <p className="photo-label">轉線</p>
           {!autoRoute && !changed && !transferStop && riding && selected && recommendedAutoRoute && (
             <div className="panel auto-route-picker" data-auto-route="options">
               <div className="auto-route-heading">
@@ -1446,7 +1434,7 @@ export default function TripApp() {
                 用這條路線
               </button>
               {!recommendedAutoRoute.alertable && (
-                <p className="note tight">有路段太短，未能提前 2 站提醒。</p>
+                <p className="note tight">有段太短，唔會提前 2 站。</p>
               )}
               {usefulAutoRoutes.length > 1 && (
                 <details className="auto-route-others">
@@ -1489,13 +1477,11 @@ export default function TripApp() {
               <AutoRouteDiagram route={autoRoute} activeLegIndex={autoLegIndex} />
               {autoLeg ? (
                 <p className="note tight auto-route-current" data-auto-route="current">
-                  現在第 {autoLegIndex + 1}/{autoRoute.legs.length} 段：
-                  {autoLeg.option.origin.line}，{autoLeg.option.origin.name} → {autoLeg.option.destination.name}。
-                  {autoLegIndex < autoRoute.legs.length - 1 ? "到站前 2 站提醒轉車。" : "到站前 2 站提醒落車。"}
-                  {autoLeg.destinationIndex < 2 ? "這一段太短，未能提前 2 站提醒。" : ""}
+                  第 {autoLegIndex + 1}/{autoRoute.legs.length} 段：{autoLeg.option.origin.line}，{autoLeg.option.origin.name} → {autoLeg.option.destination.name}
+                  {autoLegIndex < autoRoute.legs.length - 1 ? "（轉車）" : "（落車）"}
                 </p>
               ) : (
-                <p className="note tight auto-route-current" data-auto-route="current">這條路線只需步行，沒有可提醒的車程。</p>
+                <p className="note tight auto-route-current" data-auto-route="current">呢段只係步行。</p>
               )}
               {autoLegIndex < autoRoute.legs.length - 1 && (
                 <button
@@ -1508,7 +1494,7 @@ export default function TripApp() {
                 </button>
               )}
               <button
-                className="secondary"
+                className="text-button"
                 type="button"
                 data-auto-route="clear"
                 onClick={() => {
@@ -1517,7 +1503,7 @@ export default function TripApp() {
                   clearTransfer();
                 }}
               >
-                取消自動路線
+                取消
               </button>
             </div>
           )}
@@ -1581,7 +1567,7 @@ export default function TripApp() {
               </button>
             </div>
           )}
-          {plan?.kind === "direct" && <p className="note">目的站就在這條線上，不用轉車。</p>}
+          {plan?.kind === "direct" && <p className="note">呢條線直達。</p>}
           {plan?.kind === "need-transfer" && riding && !riding.pathId && (
             <p className="note">{REASON_LABEL[riding.reason]}。這條線不能用來提醒轉車。</p>
           )}
@@ -1592,10 +1578,8 @@ export default function TripApp() {
                 <summary>手動選轉車站（可選）</summary>
               {transferChoices.length > 0 && (
                 <div className="panel" data-auto-transfer="options">
-                  <p className="photo-label">自動接駁轉線站</p>
-                  <p className="note tight">
-                    這條線與「{selected.line}」有 {transferChoices.length} 個交會站。點一個，會自動接好第二段；到轉車站前照樣提前 2 站提醒。
-                  </p>
+                  <p className="photo-label">揀轉車站</p>
+                  <p className="note tight">{transferChoices.length} 個交會站</p>
                   <div className="results">
                     {transferChoices.map((option) => (
                       <button
@@ -1624,9 +1608,8 @@ export default function TripApp() {
                 </div>
               )}
               {transferChoices.length === 0 && (
-                <p className="note" data-auto-transfer="none">這條線與「{selected.line}」沒有交會站。請先在上面選你乘坐的落車線；如果目的站就在這條線上，直接按「目的站就在這條線上」。</p>
+                <p className="note" data-auto-transfer="none">呢兩條線冇交會站。</p>
               )}
-              <p className="note">選一個轉車站。它必須在 {riding.line} 這一段上。</p>
               <div className="results">
                 {transferRows.map((station) => (
                   <button
@@ -1679,7 +1662,7 @@ export default function TripApp() {
           )}
           {plan?.kind === "need-next" && (
             <>
-              <p className="note">選目的站所在的線。若還要再轉一次，第二個轉車站同樣提前 2 站，也要通過同樣的路線等級。</p>
+              <p className="note">揀目的站所在嘅線。</p>
               <button
                 className="secondary"
                 type="button"
@@ -1724,7 +1707,7 @@ export default function TripApp() {
           )}
           {plan?.kind === "need-second-line" && (
             <>
-              <p className="note">第二次轉車。選你轉車後坐的線。</p>
+              <p className="note">第二次轉車，揀轉車後嘅線。</p>
               <label className="field">
                 轉車後這條線
                 <input
@@ -1763,7 +1746,7 @@ export default function TripApp() {
           )}
           {plan?.kind === "need-second-transfer" && secondRiding?.pathId && (
             <>
-              <p className="note">選第二個轉車站。它必須在 {secondRiding.line} 這一段上。提前 2 站提醒。</p>
+              <p className="note">揀第二個轉車站。</p>
               <div className="results">
                 {secondRows.map((station) => (
                   <button
@@ -1792,7 +1775,7 @@ export default function TripApp() {
           {plan?.kind === "to-second-transfer" && secondStop && (
             <>
               <p className="note" data-second-transfer="ready">
-                第二次轉車：{secondStop.name}。提前 2 站。{REASON_LABEL[secondStop.reason]}
+                第二次轉車：{secondStop.name}。
               </p>
               <button
                 className="secondary"
@@ -1813,7 +1796,7 @@ export default function TripApp() {
           )}
           {plan?.kind === "need-final" && (
             <>
-              <p className="note">選最後這條線上的目的站。只列出同名的站。不能再轉第三次。</p>
+              <p className="note">揀最後一條線嘅目的站。</p>
               <div className="results">
                 {nextRows.map((station) => (
                   <button
@@ -1851,49 +1834,40 @@ export default function TripApp() {
           </button>
         </section>
       )}
-      <div className={`dock${mode === "idle" && (journeyTicket || (mapDestination && !mapGeneral)) ? " setup" : ""}`}>
-        {mode === "idle" && (journeyTicket || (mapDestination && !mapGeneral)) ? <>
-          <button className="action primary" data-journey-continue="on" type="button" disabled={ocrBusy} onClick={() => {
-            if (!journeyTicket) openMap("origin");
-            else {
-              const panel = journeyPanelRef.current;
-              const next = panel?.querySelector<HTMLElement>("[data-journey-required]") ?? panel?.querySelector<HTMLElement>('[data-ticket-start][data-start-ready="true"]') ?? panel;
-              next?.scrollIntoView({ block: "center" });
-            }
-          }}>{journeyTicket ? "繼續設定／開始提醒" : "下一步：揀上車站"}</button>
-        </> : <>
-        <button
-          className={gpsState === "watching" ? "action primary live" : "action primary"}
-          type="button"
-          data-gps={gpsState}
-          data-manual-gps={mode === "manual" ? "off" : undefined}
-          aria-pressed={gpsState === "watching"}
-          disabled={gpsState !== "ready"}
-          onClick={startGps}
-        >
-          {mode === "manual" ? "這趟不用定位" : gpsState === "watching" ? matcher.estimated ? "站序推算中" : "定位中" : "用畫面定位"}
-        </button>
-        </>}
-        <div className="dock-row">
-          {!(mode === "idle" && (journeyTicket || (mapDestination && !mapGeneral))) && <button className="secondary" type="button" disabled={mode !== "idle" || !canRun} onClick={() => startPlayback()}>
-            播放示範
-          </button>}
-          <button
-            className="stop"
-            type="button"
-            onClick={() => {
-              stopMoving();
-              setCover(null);
-              coverKindRef.current = null;
-              resetManual();
-              modeRef.current = "idle";
-              setMode("idle");
-            }}
-          >
-            停止
-          </button>
+      {showDock && (
+        <div className="dock">
+          {mode === "idle" ? <>
+            <button
+              className={gpsState === "watching" ? "action primary live" : "action primary"}
+              type="button"
+              data-gps={gpsState}
+              aria-pressed={gpsState === "watching"}
+              disabled={gpsState !== "ready"}
+              onClick={startGps}
+            >
+              開始提醒
+            </button>
+            <button className="text-button" type="button" disabled={!canRun} onClick={() => startPlayback()}>
+              播放示範
+            </button>
+          </> : (
+            <button
+              className="stop"
+              type="button"
+              onClick={() => {
+                stopMoving();
+                setCover(null);
+                coverKindRef.current = null;
+                resetManual();
+                modeRef.current = "idle";
+                setMode("idle");
+              }}
+            >
+              停止提醒
+            </button>
+          )}
         </div>
-      </div>
+      )}
       {mode === "idle" && hiddenNote && <div className="banner warn">{hiddenNote}</div>}
       {mode === "idle" && banner && !(activeTicketJourney && bannerWarn) && <div className={bannerWarn ? "banner warn" : "banner"}>{banner}</div>}
       {mode === "idle" && (
@@ -1924,8 +1898,8 @@ export default function TripApp() {
           </div>
         </details>
       )}
-      <details className="panel app-details">
-        <summary>行程詳情與通知設定</summary>
+      {hasTripData && <details className="panel app-details">
+        <summary>設定</summary>
         <section className="panel">
           <div className="status">
             <span>狀態</span>
@@ -1955,14 +1929,14 @@ export default function TripApp() {
         </section>
         <section className="panel">
           <p className="photo-label">通知</p>
-          <p className="note tight">定位只在畫面開啟時運作；離開或鎖屏會暫停。</p>
+          <p className="note tight">離開畫面會暫停定位。</p>
           {notifyPerm === "default" && <div className="actions"><button className="secondary" type="button" onClick={() => void askNotify()}>開啟系統通知</button></div>}
           {notifyPerm === "granted" && <p className="note">系統通知已開啟。</p>}
           {notifyPerm === "denied" && <p className="note">系統通知未開啟；畫面提示與聲音仍可使用。</p>}
           {notifyPerm === "unsupported" && <p className="note">瀏覽器不支援系統通知；畫面提示與聲音仍可使用。</p>}
         </section>
         <p className="note">{ATTRIBUTION}</p>
-      </details>
+      </details>}
       </>
       )}
       {mapOpen && <StationMapPicker fixedOrigin={mapPurpose === "destination" ? mapOrigin?.name ?? ocrResult?.departureStation ?? null : null} purpose={mapPurpose} selection={{ origin: mapOrigin, destination: mapDestination }} destination={query} onSelect={applyMapSelection} onClose={() => setMapOpen(false)} />}

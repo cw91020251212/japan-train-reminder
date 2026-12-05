@@ -619,8 +619,9 @@ button:focus-visible, input:focus-visible, .ack:focus-within {
 .place-bar { display: flex; align-items: center; justify-content: space-between; gap: 0.75rem; max-width: 28rem; margin: 0 auto; padding: 0.55rem 1rem; background: #141414; color: #f4f0e6; font-weight: 800; }
 .place-switch { min-height: 2.3rem; padding: 0.35rem 0.7rem; border: 1px solid #d9d3c7; border-radius: 12px; background: transparent; color: #f4f0e6; font-size: 0.95rem; }
 .place-list { padding-top: 1rem; }
-.place-pick { display: flex; flex-direction: column; gap: 0.25rem; width: 100%; min-height: 4.4rem; padding: 0.8rem 0.9rem; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--ink); text-align: left; }
-.place-pick strong { font-size: 1.2rem; }
+.place-pick { display: flex; flex-direction: row; align-items: center; justify-content: space-between; gap: 0.25rem; width: 100%; min-height: 4.4rem; padding: 0.8rem 1rem; border: 1px solid var(--border); border-radius: 14px; background: var(--surface); color: var(--ink); text-align: left; }
+.place-pick strong { font-size: 1.35rem; }
+.place-pick span { color: var(--muted); font-size: 1.6rem; line-height: 1; }
 .place-pick small { color: var(--muted); font-size: 0.95rem; }
 .hk-picker select { border: 1px solid #1a1a1a; background: #fffdf8; min-height: 3.25rem; padding: 0.75rem 0.9rem; border-radius: 14px; font-size: 1.125rem; font-weight: 400; width: 100%; touch-action: manipulation; }
 
@@ -890,3 +891,44 @@ button:focus-visible, input:focus-visible, .ack:focus-within {
 .route-failure-approach, .route-failure-path { margin: 0.5rem 0 0; color: var(--muted); font-size: 0.75rem; line-height: 1.4; }
 .route-failure-path { color: #254a5f; font-weight: 700; }
 .route-failure-hint { margin: 0.55rem 0 0; padding: 0.5rem 0.6rem; border-radius: 9px; background: #fff1f2; color: #6b252c; font-size: 0.8rem; font-weight: 700; line-height: 1.45; }
+
+/* Simplified mobile flow: one decision per screen, details on demand. */
+.home-actions { display: grid; grid-template-columns: 1fr 1fr; gap: 0.5rem; margin-top: 0.85rem; }
+.home-actions .map-launcher, .home-actions .secondary { min-height: 3.1rem; font-size: 1.05rem; }
+.home-actions .secondary { border-color: #719b8c; background: #e5f2eb; color: #155d4b; font-weight: 800; }
+.text-button { display: inline-flex; align-items: center; justify-content: center; width: auto; min-height: 2.5rem; padding: 0.35rem 0.25rem; border: 0; background: transparent; color: var(--accent); font-size: 0.95rem; font-weight: 800; text-decoration: underline; text-underline-offset: 0.2em; }
+.text-button:disabled { opacity: 0.45; }
+.map-free { display: block; margin: 0.1rem 0 0; color: #d8e9df; text-decoration: none; font-weight: 600; }
+.map-free::after { content: " ›"; }
+.cancel-ocr { color: #f5c518; }
+.mini-warn { margin: 0.65rem 1rem 0; padding: 0.55rem 0.75rem; border-radius: 10px; background: #fff2d8; color: #6b4a00; font-size: 0.9rem; font-weight: 700; line-height: 1.4; }
+.journey-edit { display: flex; gap: 1rem; margin-top: 0.1rem; }
+.journey-edit .text-button { color: var(--accent); font-size: 0.9rem; }
+.journey-reason { margin: 0.45rem 0 0; color: var(--muted); font-size: 0.95rem; font-weight: 700; }
+.journey-line { margin: 0.55rem 0 0; color: var(--muted); font-size: 0.95rem; font-weight: 700; line-height: 1.4; }
+.journey-choices { margin-top: 0.7rem; }
+.journey-label { margin: 0 0 0.35rem; color: var(--muted); font-size: 0.85rem; font-weight: 800; }
+.journey-warn { margin: 0.55rem 0 0; color: #7a4a00; font-size: 0.9rem; font-weight: 700; line-height: 1.4; }
+.journey-start { margin-top: 0.8rem; }
+.journey-demo { display: block; margin: 0.15rem auto 0; }
+.journey-more { margin-top: 0.55rem; border-top: 1px solid var(--thin); padding-top: 0.3rem; }
+.journey-more summary { cursor: pointer; padding: 0.35rem 0; color: var(--muted); font-size: 0.9rem; font-weight: 700; }
+.journey-transfer { display: block; margin-top: 0.4rem; }
+.journey-stop-choice > summary { cursor: pointer; padding: 0.45rem 0; color: var(--accent); font-weight: 800; }
+.route-failure-head { align-items: center; }
+.route-failure-title { font-size: 1rem; }
+.route-failure-diagram { margin-top: 0.55rem; padding: 0.5rem 0.6rem; }
+.route-failure-stations li { min-height: 1.35rem; padding: 0.08rem 0; }
+.route-failure-name { font-size: 0.9rem; }
+.route-failure-stations li.is-endpoint .route-failure-name { font-size: 1.02rem; }
+.route-failure-approach, .route-failure-path { margin-top: 0.35rem; font-size: 0.72rem; }
+.route-failure-remaining { margin: 0.15rem 0 0 1.25rem; color: var(--muted); font-size: 0.7rem; }
+.route-failure-details { margin-top: 0.35rem; }
+.route-failure-details summary { cursor: pointer; color: #7a4a4a; font-size: 0.78rem; font-weight: 700; }
+.route-failure-details p { margin: 0.35rem 0 0; color: #6b4a4a; font-size: 0.78rem; line-height: 1.45; }
+.route-failure-details p + p { color: #7a1c24; font-weight: 700; }
+.dock .text-button { width: 100%; }
+.result-alternatives { margin: 0.35rem 1rem 0; }
+.result-alternatives > summary { cursor: pointer; padding: 0.45rem 0; color: var(--muted); font-size: 0.9rem; font-weight: 700; }
+.result-alternatives .results { padding: 0.1rem 0 0; }
+.transfer-link { display: block; margin: 0.3rem auto 0; }

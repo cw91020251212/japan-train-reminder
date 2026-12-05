@@ -4,7 +4,7 @@ import { transferGroup } from "./transfer-options";
 import { autoRouteLineColor } from "./line-color";
 
 const MAX_WALK_M = 800;
-const MAX_DIAGRAM_STOPS = 4;
+const MAX_DIAGRAM_STOPS = 3;
 
 export type RouteFailureKind =
   | "missing-data"
@@ -460,4 +460,3 @@ export function explainRouteFailure(
 export function failureDiagramStopCount(): number {
   return MAX_DIAGRAM_STOPS;
 }
-

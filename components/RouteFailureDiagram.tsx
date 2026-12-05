@@ -18,7 +18,7 @@ function FailureLineView({ line, role }: { line: FailureLine; role: "上車" | "
           </li>
         ))}
       </ol>
-      {line.hiddenStops > 0 && <p className="route-failure-more">… 其餘 {line.hiddenStops} 站</p>}
+      {line.hiddenStops > 0 && <p className="route-failure-remaining">… 其餘 {line.hiddenStops} 站</p>}
     </div>
   );
 }
@@ -29,10 +29,7 @@ export default function RouteFailureDiagram({ failure }: { failure: RouteFailure
     <div className="route-failure" data-route-failure={failure.kind}>
       <div className="route-failure-head">
         <span className="route-failure-mark" aria-hidden="true">×</span>
-        <div>
-          <p className="route-failure-title">{failure.title}</p>
-          <p className="route-failure-detail">{failure.detail}</p>
-        </div>
+        <p className="route-failure-title">{failure.title}</p>
       </div>
       <div className="route-failure-diagram" data-route-failure-diagram="on">
         {failure.origin && <FailureLineView line={failure.origin} role="上車" />}
@@ -46,13 +43,17 @@ export default function RouteFailureDiagram({ failure }: { failure: RouteFailure
       </div>
       {failure.approach && failure.kind !== "same-line-gap" && (
         <p className="route-failure-approach">
-          最近距離：{failure.approach.from} ↔ {failure.approach.to}，約 {formatRouteDistance(failure.approach.distanceM)}
+          最近：{failure.approach.from} ↔ {failure.approach.to} · {formatRouteDistance(failure.approach.distanceM)}
         </p>
       )}
       {failure.linePath && failure.linePath.length > 1 && (
-        <p className="route-failure-path">最短線路：{failure.linePath.join(" → ")}</p>
+        <p className="route-failure-path">最短：{failure.linePath.join(" → ")}</p>
       )}
-      <p className="route-failure-hint">{failure.hint}</p>
+      <details className="route-failure-details">
+        <summary>詳細</summary>
+        <p>{failure.detail}</p>
+        <p>{failure.hint}</p>
+      </details>
     </div>
   );
 }

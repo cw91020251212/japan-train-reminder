@@ -18,9 +18,26 @@ let activeRoute = null;
 let originRoute = null;
 let pickedRoute = null;
 
+function applyMapFullscreen(on) {
+  document.body.classList.toggle('map-fullscreen', on);
+  requestAnimationFrame(() => map?.invalidateSize());
+  setTimeout(() => map?.invalidateSize(), 80);
+}
+
+window.addEventListener('message', (event) => {
+  if (!embedded || event.origin !== location.origin || event.source !== window.parent) return;
+  if (event.data?.type !== 'jtr-map-fullscreen') return;
+  applyMapFullscreen(event.data.on === true);
+});
+
 document.addEventListener('keydown', (event) => {
   if (embedded && event.key === 'Escape') {
     event.preventDefault();
+    if (document.body.classList.contains('map-fullscreen')) {
+      applyMapFullscreen(false);
+      window.parent.postMessage({ type: 'jtr-map-fullscreen', on: false }, location.origin);
+      return;
+    }
     window.parent.postMessage({ type: 'jtr-map-close' }, location.origin);
   }
 });

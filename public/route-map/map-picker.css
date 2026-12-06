@@ -73,3 +73,12 @@
   font-weight: 700;
 }
 .destination-line[hidden] { display: none; }
+
+/* Fullscreen map: hide search/city tools, keep the selection footer and its two actions. */
+body.map-fullscreen .tools,
+body.map-fullscreen .map-more {
+  display: none;
+}
+body.map-fullscreen .selection {
+  padding-top: 6px;
+}

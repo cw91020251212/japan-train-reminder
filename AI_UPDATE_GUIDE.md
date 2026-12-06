@@ -733,3 +733,37 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 - 全畫面是頁內覆蓋整個瀏覽器視窗，不是瀏覽器原生 Fullscreen API；手機瀏覽器的網址欄仍可能佔用部分高度。按「縮細」或 Escape 返回。
 - 全畫面底部的起點／落車點掣會開啟地圖重新揀站；重新揀站會依現有流程清除已套用轉車路線，需要再按「要轉線」重新計算。
 - 全畫面路線圖仍是示意圖，不是地理比例；放大後要拖動查看其餘站。
+
+## 2026-12-06 地圖揀站全畫面（功能 v28，Workers version 29）
+
+使用者要求「地圖也要全畫面」：站點地圖（Leaflet 揀站地圖）亦要有全畫面掣，全畫面時底部兩個「設為起站／選為落車站」動作要保留。
+
+改法：
+- `components/StationMapPicker.tsx`：標題列新增「全畫面／縮細」掣（`data-station-map-fullscreen`）。全畫面時 dialog 鋪滿整個瀏覽器視窗，標題列改為右上角浮動按鈕，iframe 地圖填滿其餘空間；再按「縮細」或 Escape 回復原本對話框。Escape 在全畫面時只縮細，不會直接關閉地圖；在正常模式才關閉。
+- 新增 parent ↔ iframe 的 `jtr-map-fullscreen` 訊息：iframe 載入完成時會同步目前模式；全畫面時 iframe 的 `body` 加上 `map-fullscreen`。
+- `public/route-map/map-picker.js`：接收全畫面訊息，切換 `body.map-fullscreen`，並在工具列隱藏後呼叫 Leaflet `invalidateSize()` 兩次（下一個 frame 及 80ms 後），避免地圖尺寸錯誤。iframe 內按 Escape 會先退出全畫面並通知 parent，不會直接關閉。
+- `public/route-map/map-picker.css`：全畫面時隱藏上方 `.tools`（搜尋、城市、沿線選站工具）及 `.map-more`，保留底部 `.selection`、選中站名、落車線選擇及 `.pick-actions` 兩個掣。
+- `app/globals.css`：新增 `.station-map-dialog.is-expanded`、浮動標題列、按鈕白底陰影等樣式。
+
+驗收（本機，Chromium，hasTouch）：
+- `npx tsc --noEmit` 通過；`npm test -- --run` 24 檔 238 項全過；`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。
+- 420×900：地圖對話框由 `{x:4,y:4,width:412,height:892}` 變為 `{x:0,y:0,width:420,height:900}`；地圖由 410×596 變為 420×809；`.tools` 為 `display:none`；底部 `.pick-actions` 仍為 `display:flex`，兩個掣位於 y=849、各 189×42，完整可見。
+- 按「縮細」後 dialog 及 iframe 回復正常，`.tools` 重新顯示；再按「全畫面」後按 Escape，只縮細、對話框仍然開啟。
+- 360×800：無橫向溢出（`scrollWidth 360`）；浮動按鈕 130×38，地圖 360×709，底部兩個掣 344×42 完整可見；在 iframe 地圖內按 Escape 亦只縮細，dialog 仍然開啟。
+- 截圖：`v28-map-normal.png`、`v28-map-fullscreen.png`、`v28-map-fullscreen-360.png`。
+
+驗收（正式站，Chromium 420×900，hasTouch）：
+- 同一流程：全畫面後 dialog 420×900、地圖 420×809、底部兩個掣 396×42 完整顯示；按「縮細」回復；按 Escape 只縮細，dialog 仍然開啟。
+- `/hk/`：HTTP 200，標題「港鐵終點提醒」，MD5 `e89a692518f9f24d5ed280460e656ec9` 未變。
+- 截圖：`v28-prod-map-fullscreen.png`。
+
+部署：
+- 以 `out/` 完整 81 檔 manifest 發 `assets-upload-session`，回 3 個 bucket、7 個待上載 hash：`/index.txt` `5b482ac1f64a8c828423d1f88ca0e0be`（3824）、`/404.html` `233fdf6fe9d6e482203bea1e11b99802`（7335）、page chunk `/_next/static/chunks/app/page-5774ea7533f20339.js` `dc95b1e5d66a69dd510e536372160846`（139436）、`/route-map/map-picker.css` `2d0a3bfb057f495a22acf986c9c9834a`（5443）、`/route-map/map-picker.js` `0c73af95b74650af36e8df52a7007748`（20678）、`/index.html` `e76b244bd56bcb6d598529fff4476529`（6794）、CSS `/_next/static/css/0ca64656f5bf3890.css` `8f6e47d570ceac48d255eafc25047d83`（34988）；上載後最後一個 bucket 回完成 jwt。
+- 建立 Workers version 29 `e3259dc2-a056-40ad-ada6-831fe3f631c2`，deployment `9fa9593f-07fc-40e7-8b8e-cfa0abbef9b3`，100%。
+- 正式站以瀏覽器 UA 加 `-L` 核對：`/` `e76b244bd56bcb6d598529fff4476529`、`/index.txt` `5b482ac1f64a8c828423d1f88ca0e0be`、`/404.html` `233fdf6fe9d6e482203bea1e11b99802`、page chunk `dc95b1e5d66a69dd510e536372160846`、CSS `8f6e47d570ceac48d255eafc25047d83`、`/route-map/map-picker.js` `0c73af95b74650af36e8df52a7007748`、`/route-map/map-picker.css` `2d0a3bfb057f495a22acf986c9c9834a`、`/hk/` `e89a692518f9f24d5ed280460e656ec9`，全部 HTTP 200 且 MD5 吻合。
+- 回滾點：version 28 `d7de0182-ce25-46b3-bca1-6ccf29061f45`（deployment `2d0454d4-b270-4cf6-8a14-c75e4e71ddc2`，功能 v27）、version 27 `a20cf0dc-a340-4516-bba9-fe3e3efa3401`（deployment `e46dee42-979c-4a3e-8343-7c00a5c852e6`，功能 v26）、version 26 `8b257bd5-a7c1-4f22-b795-460171f9a105`（deployment `09ee465c-0dae-4299-9f5e-b4a5929be54d`，功能 v25）。Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+已知限制：
+- 全畫面是頁內覆蓋整個瀏覽器視窗，不是瀏覽器原生 Fullscreen API；手機瀏覽器的網址欄仍可能佔用部分高度。
+- 全畫面時上方搜尋、城市及沿線選站工具會收起；要搜尋站名可先按「縮細」返回，或直接在地圖拖動、放大揀站。底部「設為起站／選為落車站」兩個掣一直保留。
+- 地圖仍然使用 Leaflet + OpenStreetMap；Google Maps 尚未接入。Google Maps JavaScript API 需要 API key、啟用 billing 及按用量收費，亦要改寫現有 Leaflet marker／cluster／點擊選站層；未取得 key 前不會直接替換。

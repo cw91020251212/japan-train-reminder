@@ -720,8 +720,42 @@ button:focus-visible, input:focus-visible, .ack:focus-within {
 .station-map-dialog::backdrop { background: #10251dcc; }
 .station-map-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: max(8px, env(safe-area-inset-top)) 12px 8px; flex: none; }
 .station-map-heading h2 { margin: 0; font-size: 1.05rem; }
+.station-map-heading-actions { display: flex; align-items: center; gap: 6px; flex: none; }
 .station-map-heading .secondary { width: auto; margin: 0; min-height: 38px; flex: none; padding: 5px 12px; }
 .station-map-dialog iframe { display: block; border: 0; width: 100%; flex: 1; min-height: 0; }
+.station-map-dialog.is-expanded {
+  width: 100vw;
+  height: 100dvh;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  border: 0;
+  border-radius: 0;
+}
+.station-map-dialog.is-expanded .station-map-heading {
+  position: absolute;
+  top: max(8px, env(safe-area-inset-top));
+  right: 10px;
+  left: auto;
+  z-index: 10;
+  padding: 0;
+  background: transparent;
+  pointer-events: none;
+}
+.station-map-dialog.is-expanded .station-map-heading h2 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+.station-map-dialog.is-expanded .station-map-heading-actions { pointer-events: auto; }
+.station-map-dialog.is-expanded .station-map-heading .secondary {
+  background: #fffffff2;
+  box-shadow: 0 2px 8px #10251d40;
+}
+.station-map-dialog.is-expanded iframe { height: 100%; }
 @media (max-width: 480px) {
   .station-map-dialog { width: calc(100vw - 8px); height: calc(100dvh - 8px); border-radius: 14px; }
 }

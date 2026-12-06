@@ -1,12 +1,14 @@
 "use client";
 
-import { useCallback, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type TouchEvent } from "react";
 import type { AutoTransferRoute } from "../lib/auto-transfer";
 import { buildAutoRouteDiagram } from "../lib/auto-route-diagram";
 
 type Props = {
   route: AutoTransferRoute;
   activeLegIndex?: number | null;
+  onChangeOrigin?: () => void;
+  onChangeDestination?: () => void;
 };
 
 const MIN_ZOOM = 0.35;
@@ -17,13 +19,15 @@ function clampZoom(value: number): number {
   return Math.max(MIN_ZOOM, Math.min(MAX_ZOOM, Math.round(value * 100) / 100));
 }
 
-export default function AutoRouteDiagram({ route, activeLegIndex = null }: Props) {
+export default function AutoRouteDiagram({ route, activeLegIndex = null, onChangeOrigin, onChangeDestination }: Props) {
   const data = useMemo(() => buildAutoRouteDiagram(route), [route]);
   const viewportRef = useRef<HTMLDivElement>(null);
   const pinchRef = useRef<{ distance: number; scale: number } | null>(null);
   const baseHeight = Math.min(520, Math.max(190, data.contentHeight + 10));
   const [scale, setScale] = useState(1);
   const [fitScale, setFitScale] = useState(1);
+  const [expanded, setExpanded] = useState(false);
+  const scaleBeforeExpand = useRef(1);
 
   useLayoutEffect(() => {
     const nextFit = clampZoom(Math.min(1, (baseHeight - 10) / Math.max(1, data.contentHeight)));
@@ -34,6 +38,31 @@ export default function AutoRouteDiagram({ route, activeLegIndex = null }: Props
   const changeZoom = useCallback((next: number) => {
     setScale(clampZoom(next));
   }, []);
+
+  const expand = useCallback(() => {
+    scaleBeforeExpand.current = scale;
+    setScale(1);
+    setExpanded(true);
+  }, [scale]);
+
+  const collapse = useCallback(() => {
+    setExpanded(false);
+    setScale(scaleBeforeExpand.current);
+  }, []);
+
+  useEffect(() => {
+    if (!expanded) return;
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") collapse();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => {
+      document.body.style.overflow = previousOverflow;
+      window.removeEventListener("keydown", onKeyDown);
+    };
+  }, [expanded, collapse]);
 
   const onTouchStart = useCallback((event: TouchEvent<HTMLDivElement>) => {
     if (event.touches.length !== 2) return;
@@ -61,7 +90,7 @@ export default function AutoRouteDiagram({ route, activeLegIndex = null }: Props
   const style = { zoom: scale } as CSSProperties;
 
   return (
-    <div className="auto-route-diagram" data-auto-route="diagram">
+    <div className={["auto-route-diagram", expanded ? "is-expanded" : ""].filter(Boolean).join(" ")} data-auto-route="diagram">
       <div className="auto-route-toolbar">
         <span className="auto-route-toolbar-label">路線圖</span>
         <div className="auto-route-zoom" role="group" aria-label="路線圖縮放">
@@ -91,6 +120,15 @@ export default function AutoRouteDiagram({ route, activeLegIndex = null }: Props
             onClick={() => changeZoom(fitScale)}
           >
             全覽
+          </button>
+          <button
+            type="button"
+            className="auto-route-fullscreen"
+            data-auto-route-fullscreen={expanded ? "off" : "on"}
+            aria-label={expanded ? "縮細路線圖" : "全畫面顯示路線圖"}
+            onClick={expanded ? collapse : expand}
+          >
+            {expanded ? "縮細" : "全畫面"}
           </button>
         </div>
       </div>
@@ -213,7 +251,32 @@ export default function AutoRouteDiagram({ route, activeLegIndex = null }: Props
         </div>
       </div>
 
-      <p className="auto-route-hint">雙指縮放 · 拖動睇全程；按「全覽」一次睇晒</p>
+      <p className="auto-route-hint">{expanded ? "全畫面模式 · 雙指縮放 · 拖動睇全程；按「縮細」返回" : "雙指縮放 · 拖動睇全程；按「全覽」一次睇晒，或按「全畫面」放大"}</p>
+
+      {expanded && onChangeOrigin && onChangeDestination && (
+        <div className="auto-route-fullscreen-actions" aria-label="行程起點及落車點">
+          <button
+            type="button"
+            data-auto-route-fullscreen-action="origin"
+            onClick={() => {
+              collapse();
+              onChangeOrigin();
+            }}
+          >
+            起點 · {route.origin.name}
+          </button>
+          <button
+            type="button"
+            data-auto-route-fullscreen-action="destination"
+            onClick={() => {
+              collapse();
+              onChangeDestination();
+            }}
+          >
+            落車點 · {route.destination.name}
+          </button>
+        </div>
+      )}
     </div>
   );
 }

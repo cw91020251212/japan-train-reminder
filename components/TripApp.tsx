@@ -1424,7 +1424,11 @@ export default function TripApp() {
                 </span>
               </div>
               <p className="auto-route-title">{riding.name} → {selected.name}</p>
-              <AutoRouteDiagram route={recommendedAutoRoute} />
+              <AutoRouteDiagram
+                route={recommendedAutoRoute}
+                onChangeOrigin={() => openMap("origin")}
+                onChangeDestination={() => openMap("destination")}
+              />
               <button
                 className="action primary auto-route-apply"
                 type="button"
@@ -1474,7 +1478,12 @@ export default function TripApp() {
                 </span>
               </div>
               <p className="auto-route-title">{autoRoute.origin.name} → {autoRoute.destination.name}</p>
-              <AutoRouteDiagram route={autoRoute} activeLegIndex={autoLegIndex} />
+              <AutoRouteDiagram
+                route={autoRoute}
+                activeLegIndex={autoLegIndex}
+                onChangeOrigin={() => openMap("origin")}
+                onChangeDestination={() => openMap("destination")}
+              />
               {autoLeg ? (
                 <p className="note tight auto-route-current" data-auto-route="current">
                   第 {autoLegIndex + 1}/{autoRoute.legs.length} 段：{autoLeg.option.origin.line}，{autoLeg.option.origin.name} → {autoLeg.option.destination.name}

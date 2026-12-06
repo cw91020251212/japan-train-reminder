@@ -701,3 +701,35 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 已知限制：
 - 「播放示範」只模擬列車位置，不會替代實際 GPS；轉車行程示範會按段播放，示範中仍可停止或取消轉車。
 - 轉乘仍只認同名站、別名轉車站或 800 米內步行轉乘；3 次轉車可能包含長距離步行或同名不同站，實際乘車前要核對路線圖。
+
+## 2026-12-06 轉車路線圖全畫面（功能 v27，Workers version 28）
+
+使用者指出轉車路線圖有時太細，要求在地圖旁邊加「全畫面」掣，用完可以縮細；並要求全畫面底部保留「起點」及「落車點」兩個掣。
+
+改法：
+- `components/AutoRouteDiagram.tsx`：新增 `expanded` 狀態及「全畫面／縮細」掣（`data-auto-route-fullscreen`）。全畫面時路線圖以 `position: fixed; inset: 0` 覆蓋整個視窗，路線圖視口自動佔滿剩餘高度，預設縮放 100%，可繼續雙指縮放、拖動及按「全覽」。按「縮細」或鍵盤 Escape 返回原本位置，並恢復放大前的縮放比例；全畫面期間鎖定頁面背景捲動。
+- 全畫面底部新增「起點 · 站名」及「落車點 · 站名」兩個掣（`data-auto-route-fullscreen-action`）。按起點會開啟地圖「揀上車站」，按落車點會開啟「在地圖揀站」，並保留原本起點作固定參考。兩個掣只在全畫面顯示，正常版面不重複。
+- `components/TripApp.tsx`：推薦路線及已套用路線兩處 `AutoRouteDiagram` 都傳入 `onChangeOrigin`／`onChangeDestination`，接上現有 `openMap` 流程。
+- `app/globals.css`：新增 `.auto-route-fullscreen`、`.auto-route-diagram.is-expanded`、`.auto-route-fullscreen-actions` 樣式；底部兩個掣使用等寬兩欄，站名過長時以省略號顯示。
+
+驗收（本機，Chromium，hasTouch）：
+- `npx tsc --noEmit` 通過；`npm test -- --run` 24 檔 238 項全過；`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。
+- 420×900：博多→松山轉 3 次，套用路線後按「全畫面」，路線圖邊界 `{x:0,y:0,width:420,height:900}`、縮放 100%、底部「起點 · 博多」「落車點 · 松山」均在畫面內；按「縮細」返回原版面，底部兩個掣隱藏；再按「落車點」可開啟地圖對話框。
+- 360×800：工具列 `scrollWidth === clientWidth`（336），無橫向溢出；底部兩個掣仍完整顯示。390×844 按 Escape 可縮細，頁面沒有被關閉。
+- 截圖：`v27-fullscreen.png`、`v27-fullscreen-360.png`、`v27-fullscreen-final.png`。
+
+驗收（正式站，Chromium 420×900，hasTouch）：
+- 同一博多→松山流程：按「全畫面」後路線圖覆蓋 420×900、底部兩個掣顯示；按「縮細」回復；再按「落車點 · 松山」開啟地圖對話框，標題「在地圖揀站」。
+- `/hk/`：HTTP 200，標題「港鐵終點提醒」，MD5 `e89a692518f9f24d5ed280460e656ec9` 未變。
+- 截圖：`v27-prod-fullscreen.png`、`v27-prod-fullscreen-destination.png`。
+
+部署：
+- 以 `out/` 完整 81 檔 manifest 發 `assets-upload-session`，回 3 個 bucket、5 個待上載 hash：`/index.txt` `5c90eb92a7ec86b5492281731833b1f6`（3824）、CSS `/_next/static/css/93df862a607e8729.css` `e91f1af1751ce3efa8a44b1c300a24d1`（34195）、`/index.html` `a9ae41218a2d4cc3752fe87959df94c5`（6794）、page chunk `/_next/static/chunks/app/page-761fd325e7d32df9.js` `78887995fb1ecfcb356cda32e411de5f`（138610）、`/404.html` `d3ded74b48bab0c9e2ac238a7401a333`（7335）；上載後最後一個 bucket 回完成 jwt。
+- 建立 Workers version 28 `d7de0182-ce25-46b3-bca1-6ccf29061f45`，deployment `2d0454d4-b270-4cf6-8a14-c75e4e71ddc2`，100%。
+- 正式站以瀏覽器 UA 加 `-L` 核對：`/` `a9ae41218a2d4cc3752fe87959df94c5`、`/index.txt` `5c90eb92a7ec86b5492281731833b1f6`、`/404.html` `d3ded74b48bab0c9e2ac238a7401a333`、page chunk `78887995fb1ecfcb356cda32e411de5f`、CSS `e91f1af1751ce3efa8a44b1c300a24d1`、`/hk/` `e89a692518f9f24d5ed280460e656ec9`、`/route-map/map-picker.js` `31cdae403aef522a155036947917b97c`，全部 HTTP 200 且 MD5 吻合。
+- 回滾點：version 27 `a20cf0dc-a340-4516-bba9-fe3e3efa3401`（deployment `e46dee42-979c-4a3e-8343-7c00a5c852e6`，功能 v26）、version 26 `8b257bd5-a7c1-4f22-b795-460171f9a105`（deployment `09ee465c-0dae-4299-9f5e-b4a5929be54d`，功能 v25）、version 25 `01a6bb0c-c233-4328-851d-4dbb7fba9275`（deployment `5b6bb5f9-66a2-4a5e-9422-b05e381e1211`，功能 v24）。Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+已知限制：
+- 全畫面是頁內覆蓋整個瀏覽器視窗，不是瀏覽器原生 Fullscreen API；手機瀏覽器的網址欄仍可能佔用部分高度。按「縮細」或 Escape 返回。
+- 全畫面底部的起點／落車點掣會開啟地圖重新揀站；重新揀站會依現有流程清除已套用轉車路線，需要再按「要轉線」重新計算。
+- 全畫面路線圖仍是示意圖，不是地理比例；放大後要拖動查看其餘站。

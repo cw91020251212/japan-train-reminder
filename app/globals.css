@@ -757,6 +757,61 @@ button:focus-visible, input:focus-visible, .ack:focus-within {
   font-size: 0.82rem;
   font-weight: 800;
 }
+.auto-route-fullscreen {
+  min-height: 2rem;
+  padding: 0.25rem 0.65rem;
+  border: 1px solid var(--accent);
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 0.82rem;
+  font-weight: 800;
+}
+.auto-route-diagram.is-expanded {
+  position: fixed;
+  inset: 0;
+  z-index: 1000;
+  display: flex;
+  flex-direction: column;
+  margin: 0;
+  padding: max(8px, env(safe-area-inset-top)) 12px max(10px, env(safe-area-inset-bottom));
+  overflow: hidden;
+  background: var(--surface);
+}
+.auto-route-diagram.is-expanded .auto-route-toolbar,
+.auto-route-diagram.is-expanded .auto-route-hint {
+  flex: none;
+}
+.auto-route-diagram.is-expanded .auto-route-viewport {
+  flex: 1 1 auto;
+  min-height: 0;
+  height: auto !important;
+}
+.auto-route-fullscreen-actions {
+  display: flex;
+  flex: none;
+  gap: 8px;
+  margin-top: 8px;
+}
+.auto-route-fullscreen-actions button {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.6rem;
+  padding: 0.4rem 0.55rem;
+  overflow: hidden;
+  border: 1px solid var(--thin);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 0.88rem;
+  font-weight: 800;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.auto-route-fullscreen-actions button:last-child {
+  border-color: var(--accent);
+  color: var(--accent);
+}
 .auto-route-viewport {
   margin-top: 0.5rem;
   overflow: auto;

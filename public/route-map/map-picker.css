@@ -82,3 +82,9 @@ body.map-fullscreen .map-more {
 body.map-fullscreen .selection {
   padding-top: 6px;
 }
+.map-legend {
+  margin: 0 0 6px;
+  color: #4f685e;
+  font-size: 11px;
+  line-height: 1.35;
+}

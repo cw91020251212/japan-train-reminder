@@ -99,6 +99,7 @@ function renderLinePanel() {
     activeRoute = null;
     pickedRoute = null;
     renderPickedRouteChooser();
+    renderTracks();
     $('station-search').placeholder = '站名，例如 新宿';
     return;
   }
@@ -109,6 +110,7 @@ function renderLinePanel() {
     activeRoute = null;
     pickedRoute = null;
     renderPickedRouteChooser();
+    renderTracks();
     $('station-search').placeholder = '站名，例如 新宿';
     return;
   }
@@ -137,6 +139,7 @@ function renderLinePanel() {
   $('line-panel-hint').textContent = `${pickOriginHint}${routeLabel(activeRoute)} · ${stations.length} 個車站。${origin ? '下面揀落車站，或直接點地圖。' : ''}`;
   $('station-search').placeholder = '沿線車站：輸入或選擇';
   renderPickedRouteChooser();
+  renderTracks();
 }
 
 function updateSelection() {
@@ -165,12 +168,12 @@ function selectPoint(point, move = false, keepResults = false) {
   renderLinePanel();
   if (keepResults) showSearch();
 }
-function stationMarker(point, labels) {
+function stationMarker(point, showLabel) {
   const node = document.createElement('div');
   const dot = document.createElement('span');
   dot.className = 'station-dot';
   node.append(dot);
-  if (labels || point.id === picked?.id || point.id === origin?.id) {
+  if (showLabel) {
     const label = document.createElement('span');
     label.className = 'station-name';
     label.textContent = point.name;
@@ -191,6 +194,13 @@ function stationMarker(point, labels) {
   icon.dataset.pointId = point.id;
   markers.push(marker);
 }
+function labelBox(point, screen) {
+  const width = Math.max(44, point.name.length * 13 + 12);
+  return { left: screen.x + 14, top: screen.y - 8, right: screen.x + 14 + width, bottom: screen.y + 13 };
+}
+function boxesOverlap(a, b) {
+  return a.left < b.right && a.right > b.left && a.top < b.bottom && a.bottom > b.top;
+}
 function renderStations() {
   if (!data || !map) return;
   markerLayer.clearLayers();
@@ -198,9 +208,23 @@ function renderStations() {
   const bounds = map.getBounds().pad(.05);
   const visible = data.points.filter((point) => bounds.contains([point.lat, point.lng]));
   const zoom = map.getZoom();
+  const pinned = visible.filter((point) => point.id === picked?.id || point.id === origin?.id);
+  const rest = visible.filter((point) => !pinned.includes(point));
+  const labelBoxes = [];
+  const canLabel = (point, screen, force = false) => {
+    if (!force && zoom < 13) return false;
+    const box = labelBox(point, screen);
+    if (!force && labelBoxes.some((other) => boxesOverlap(box, other))) return false;
+    labelBoxes.push(box);
+    return true;
+  };
+  for (const point of pinned) {
+    const screen = map.latLngToContainerPoint([point.lat, point.lng]);
+    stationMarker(point, canLabel(point, screen, true));
+  }
   if (zoom < 12 || visible.length > 450) {
     const cells = new Map();
-    for (const point of visible) {
+    for (const point of rest) {
       const screen = map.latLngToContainerPoint([point.lat, point.lng]);
       const key = `${Math.floor(screen.x / 44)}:${Math.floor(screen.y / 44)}`;
       if (!cells.has(key)) cells.set(key, []);
@@ -217,17 +241,38 @@ function renderStations() {
       markers.push(marker);
     }
   } else {
-    // Labels may overlap in dense city centres; every dot stays clickable and named on focus.
-    for (const point of visible) stationMarker(point, zoom >= 13);
+    // Dots stay clickable at every zoom; labels are added only when they do not collide.
+    for (const point of rest) {
+      const screen = map.latLngToContainerPoint([point.lat, point.lng]);
+      stationMarker(point, canLabel(point, screen));
+    }
+  }
+  // Final measured pass: keep the first (pinned-first) label when actual boxes touch.
+  const placedLabels = [];
+  for (const marker of markerLayer.getLayers()) {
+    const label = marker.getElement()?.querySelector('.station-name');
+    if (!label) continue;
+    const r = label.getBoundingClientRect();
+    const box = { left: r.left - 1, top: r.top - 1, right: r.right + 1, bottom: r.bottom + 1 };
+    if (placedLabels.some((other) => boxesOverlap(box, other))) label.style.display = 'none';
+    else placedLabels.push(box);
   }
 }
 function renderTracks() {
-  if (!data || !map) return;
+  if (!data || !map || !trackLayer) return;
   trackLayer.clearLayers();
   if (!$('show-tracks').checked) return;
   const bounds = map.getBounds().pad(.2);
+  const highlighted = new Set([originRoute?.id, activeRoute?.id, pickedRoute?.id].filter(Boolean));
   for (const track of tracks) {
-    if (bounds.intersects(track.bounds)) track.layer.addTo(trackLayer);
+    if (!bounds.intersects(track.bounds)) continue;
+    const isHighlighted = highlighted.has(track.id);
+    track.casing.setStyle({ weight: isHighlighted ? 9 : 7, opacity: isHighlighted ? .95 : .82 }).addTo(trackLayer);
+    track.layer.setStyle({
+      color: isHighlighted ? '#c2410c' : '#0f766e',
+      weight: isHighlighted ? 5 : 4,
+      opacity: isHighlighted ? 1 : .9,
+    }).addTo(trackLayer);
   }
 }
 function appendSearchResult(list, point, lineStation = false) {
@@ -337,6 +382,7 @@ $('destination-line-chooser').addEventListener('change', () => {
   const route = routesAt(picked).find((candidate) => candidate.id === $('destination-line-chooser').value);
   if (!route) return;
   pickedRoute = route;
+  renderTracks();
   status(`已選落車線：${routeLabel(route)}。確認後會用這條線接駁。`);
 });
 $('pick-origin').addEventListener('click', () => {
@@ -406,10 +452,15 @@ async function init() {
   cityAnchors = ['東京','横浜','大阪','京都','名古屋','札幌','博多','広島','福山','徳島','高松','仙台','金沢','長野','新潟','岡山','松山','鹿児島中央','那覇'].map((name) => findMapPoint(data.points, name)).filter(Boolean);
   const defaultPoint = findMapPoint(data.points, '東京') || data.points[0];
   map = L.map('map', { preferCanvas: true, minZoom: 4, maxZoom: 18 }).setView([defaultPoint.lat, defaultPoint.lng], 13);
-  markerLayer = L.layerGroup().addTo(map);
   trackLayer = L.layerGroup().addTo(map);
+  markerLayer = L.layerGroup().addTo(map);
   for (const track of data.tracks) {
-    tracks.push({ bounds: L.latLngBounds(track.latlngs), layer: L.polyline(track.latlngs, { color: '#247c76', weight: 3, opacity: .65, interactive: false, smoothFactor: 1.5 }) });
+    tracks.push({
+      id: track.id,
+      bounds: L.latLngBounds(track.latlngs),
+      casing: L.polyline(track.latlngs, { color: '#fff', weight: 7, opacity: .82, interactive: false, smoothFactor: 1.2 }),
+      layer: L.polyline(track.latlngs, { color: '#0f766e', weight: 4, opacity: .9, interactive: false, smoothFactor: 1.2 }),
+    });
   }
   const tiles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png', {
     attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors',

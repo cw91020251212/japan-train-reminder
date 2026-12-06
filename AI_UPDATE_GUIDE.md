@@ -767,3 +767,38 @@ version 11 驗收後再測「沒有定位權限」情境，發現一般（非車
 - 全畫面是頁內覆蓋整個瀏覽器視窗，不是瀏覽器原生 Fullscreen API；手機瀏覽器的網址欄仍可能佔用部分高度。
 - 全畫面時上方搜尋、城市及沿線選站工具會收起；要搜尋站名可先按「縮細」返回，或直接在地圖拖動、放大揀站。底部「設為起站／選為落車站」兩個掣一直保留。
 - 地圖仍然使用 Leaflet + OpenStreetMap；Google Maps 尚未接入。Google Maps JavaScript API 需要 API key、啟用 billing 及按用量收費，亦要改寫現有 Leaflet marker／cluster／點擊選站層；未取得 key 前不會直接替換。
+
+## 2026-12-06 地圖站名避重疊＋實際路軌（功能 v29，Workers version 30–33）
+
+使用者投訴地圖站名全部疊住、站與站之間冇按實際路軌連接，之前更用直線連站。這次改為：站名按縮放分層並避開重疊；路軌只畫資料內原始 vertices，不再用站與站直線；揀起站或落車線後，對應路軌轉橙色高亮。
+
+改法：
+- `public/route-map/map-picker.js`：
+  - 站名只在 zoom ≥ 13 顯示；揀中站／起站永遠顯示。先用估算框避重疊，再在全部 marker 建立後用 `getBoundingClientRect()` 做一次實測碰撞檢查，重疊的後備站名設 `display:none`，圓點仍可點、hover 仍有 tooltip。
+  - 路軌用 `data.tracks` 的原始 vertices；每條軌加 7px 白底 casing＋4px 綠線（`#0f766e`），`trackLayer` 放在 `markerLayer` 下面。起站線、沿線、落車線對應軌道轉 5px 橙色（`#c2410c`）。
+  - 修正 `tracks.push` 漏存 `id` 的 bug；之前 `track.id` 全部是 `undefined`，所以揀起站後路軌不會轉橙色。`destination-line-chooser` 改變時即時 `renderTracks()`，落車線高亮不再等下一次重繪。
+- `public/route-map/index.html`、`map-picker.css`：地圖底部加 `.map-legend`「綠線＝實際路軌 · 站名會自動避開重疊，放大可逐個睇」。
+
+驗收（本機，Chromium 420×900，hasTouch）：
+- `npx tsc --noEmit` 通過；`npm test -- --run` 24 檔 238 項全過；`JTR_EXPORT=1 npm run build` 成功，`out/` 81 檔。
+- 東京 zoom 13：116 個站點、63 個站名元素、60 個實際可見站名、0 個重疊、0 個 cluster；canvas 綠色路軌像素 11229。
+- 揀京成上野為起站：京成電鉄・本線 42 站，橙色高亮像素 499；再揀上野並改落車線為東京地下鉄 3 號線銀座線，橙色高亮像素 1882，狀態文字即時更新。
+- 全畫面：dialog `{x:0,y:0,width:420,height:900}`，與 viewport 相同；地圖及底部兩個掣仍完整。
+- 截圖：`v29-prod-map-clean.png`、`v29-prod-origin-highlight.png`、`v29-prod-destline-highlight.png`、`v29-prod-map-fullscreen.png`。
+
+正式部署（Cloudflare Workers 靜態資產）：
+- version 30 `c9ca9e6b-9234-4a12-9dd7-991f4c5594ae`，deployment `2338e119-309a-4436-bd2c-e76a6b1dc979`，100%（站名避重疊＋路軌 casing；此時仍有 track id 漏存 bug）。
+- version 31 `4ac8fc9e-ade9-4e40-a986-d6c4cbdf4418`，deployment `289f9c70-8a48-48b9-b26a-8a99ad117d40`，100%（補 `track.id`，起站線可轉橙色）。
+- version 32 `603b1051-9fe5-48e0-b0be-a466fb8983ec`，deployment `4aea7ae8-9a81-4a2c-afb0-19cf7f3c042b`，100%（實測站名碰撞，0 重疊）。
+- version 33 `6bdbc003-9a17-416b-b874-47e1b7f68d7b`，deployment `ffc00209-a122-43c5-9706-a4245289e6f8`，100%（切換落車線即時高亮）。
+
+正式站核對（瀏覽器 UA＋`-L`＋cache-bust）：
+- `/` `d1fbb7c6ad006db7f82a345794743c03`、`/index.txt` `69bcd13e73c225dedbcfb69844fe7ea5`、`/404.html` `0632b75d3b8b459bab080945594802d5`、`/route-map/map-picker.js` `4797167a8b0731c57b3d177097d6bf5a`、`/route-map/index.html` `d49818c5bce33c80213ea77fe4fb7a51`、`/route-map/map-picker.css` `7533a367f91151f11db0ea5fafcaf6c8`、`/hk/` `e89a692518f9f24d5ed280460e656ec9`，全部 HTTP 200 且 MD5 吻合；`/hk/` 未變。
+- 正式站 Playwright：60 個可見站名、0 重疊、0 cluster、綠色路軌像素 11229；起站橙色 499；落車線橙色 1882；全畫面 420×900。
+
+回滾點：version 32 `603b1051-9fe5-48e0-b0be-a466fb8983ec`（deployment `4aea7ae8-9a81-4a2c-afb0-19cf7f3c042b`，功能 v29 零重疊）、version 31 `4ac8fc9e-ade9-4e40-a986-d6c4cbdf4418`（deployment `289f9c70-8a48-48b9-b26a-8a99ad117d40`，功能 v29 起站高亮）、version 30 `c9ca9e6b-9234-4a12-9dd7-991f4c5594ae`（deployment `2338e119-309a-4436-bd2c-e76a6b1dc979`，功能 v29 初版）、version 29 `e3259dc2-a056-40ad-ada6-831fe3f631c2`（deployment `9fa9593f-07fc-40e7-8b8e-cfa0abbef9b3`，功能 v28）。Pages canonical `513147b1-a030-442e-9fa7-aa009fcbe5e4` 未改，`_worker.js` 代理未改，完整 Direct Upload 回滾點 `6970cb55-37c2-46ba-b524-63d70c31984b` 保留。
+
+已知限制：
+- `/data/lines.json` 812 條線中，767 條有原始路軌 vertices；其餘 45 條只有站座標（`鉄道駅LOD`），刻意不畫，避免再次出現假直線。這些線仍可用於選站及轉乘，但地圖上不會有路軌。
+- 站名以東京 dense 區實測 0 重疊；其他城市或更密集區域仍可能因字寬差異而少數站名隱藏，放大後會逐個出現。
+- 地圖仍用 Leaflet＋OpenStreetMap；Google Maps 尚未接入。Google Maps JavaScript API 需要 API key、啟用 billing 及按用量收費，亦要改寫現有 marker／cluster／點擊選站層；未取得 key 前不會直接替換。可考慮日本國土地理院（GSI）免費免 key 底圖作替代，待使用者決定。

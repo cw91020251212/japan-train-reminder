@@ -140,6 +140,13 @@ export function routeStations(points, route) {
   return (route?.pointIds || []).map((id) => byId.get(id)).filter(Boolean);
 }
 
+/** A distinct destination on the selected origin route can be applied with one tap. */
+export function isAlongLineDestination(origin, destination, route) {
+  return !!origin && !!destination && origin.id !== destination.id
+    && Array.isArray(route?.pointIds)
+    && route.pointIds.includes(origin.id) && route.pointIds.includes(destination.id);
+}
+
 /**
  * Search station names only (case-sensitive substring). Exact names rank first,
  * then prefixes, then substrings; same-name points rank nearest to a valid

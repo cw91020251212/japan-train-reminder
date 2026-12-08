@@ -12,11 +12,14 @@
 <body>
   <header class="tools">
     <div class="standalone"><a href="/">← 返回提醒器</a><h1>在地圖揀站</h1></div>
-    <form id="search-form" role="search">
-      <label class="sr-only" for="station-search">找車站</label>
-      <input id="station-search" type="search" autocomplete="off" placeholder="站名，例如 新宿" disabled>
-      <button type="submit" aria-label="搜尋車站">找站</button>
-    </form>
+    <div class="search-wrap">
+      <form id="search-form" role="search">
+        <label class="sr-only" for="station-search">找車站</label>
+        <input id="station-search" type="search" autocomplete="off" placeholder="站名，例如 新宿" disabled>
+        <button type="submit" aria-label="搜尋車站">找站</button>
+      </form>
+      <div id="search-results" aria-label="站名搜尋結果" hidden></div>
+    </div>
     <section id="line-panel" class="line-panel" aria-label="起點沿線落車站" hidden>
       <div class="line-panel-head">
         <strong>沿線落車站</strong>
@@ -25,7 +28,6 @@
       </div>
       <p id="line-panel-hint"></p>
     </section>
-    <div id="search-results" aria-label="站名搜尋結果" hidden></div>
     <nav id="places" aria-label="移到城市">
       <button type="button" data-city="東京">東京</button><button type="button" data-city="大阪">大阪</button><button type="button" data-city="京都">京都</button><button type="button" data-city="名古屋">名古屋</button><button type="button" data-city="札幌">札幌</button><button type="button" data-city="博多">福岡</button>
       <button type="button" id="origin-view" hidden>起站附近</button><button type="button" id="locate">我的位置</button>

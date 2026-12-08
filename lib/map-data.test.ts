@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 // @ts-expect-error Browser ESM uses JSDoc; this project does not enable allowJs.
-import { buildMapData, distanceMeters, findMapPoint, routeStations, searchMapPoints } from "../public/route-map/map-data.js";
+import { buildMapData, distanceMeters, findMapPoint, isAlongLineDestination, routeStations, searchMapPoints } from "../public/route-map/map-data.js";
 
 function station(name: string, lat: unknown = 35, lng: unknown = 139) {
   return { name, lat, lng };
@@ -190,6 +190,14 @@ describe("line routes and along-line stations", () => {
     const branch = data.routes.find((route: { id: string }) => route.id === "branch");
     expect(routeStations(data.points, branch).map((entry: ReturnType<typeof point>) => entry.name))
       .toEqual(["中央", "支线终点"]);
+  });
+
+  it("allows one-tap destination selection only for a different station on the active route", () => {
+    const route = { id: "main", pointIds: ["main:0", "main:1"] };
+    expect(isAlongLineDestination(point("main:0", "起点"), point("main:1", "中央"), route)).toBe(true);
+    expect(isAlongLineDestination(point("main:0", "起点"), point("main:0", "起点"), route)).toBe(false);
+    expect(isAlongLineDestination(point("main:0", "起点"), point("branch:1", "支线终点"), route)).toBe(false);
+    expect(isAlongLineDestination(point("branch:1", "支线终点"), point("main:1", "中央"), route)).toBe(false);
   });
 
   it("skips missing point ids and tolerates a missing route", () => {

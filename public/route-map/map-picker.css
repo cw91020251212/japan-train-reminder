@@ -44,6 +44,8 @@
   color: #526e66;
   font-weight: 400;
 }
+.search-wrap { position: relative; }
+#search-results { position: absolute; top: 100%; left: 0; right: 0; z-index: 1005; margin-top: 5px; box-shadow: 0 8px 24px #10251d33; }
 #search-results button.line-station {
   border-left: 4px solid #08715e;
 }

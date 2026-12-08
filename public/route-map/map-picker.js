@@ -6,6 +6,10 @@ const embedded = window.parent !== window;
 document.body.classList.toggle('embedded', embedded);
 const $ = (id) => document.getElementById(id);
 const status = (text) => { $('map-status').textContent = text; };
+function setSearchResultsOpen(open) {
+  $('search-results').hidden = !open;
+  document.body.classList.toggle('search-open', open);
+}
 let map, data, picked = null, origin = null;
 const fixedOriginName = params.get('fixedOrigin') || null;
 let needsOriginConfirmation = false, originConfirmed = false;
@@ -91,6 +95,7 @@ function syncSearchSelection() {
 }
 
 function renderLinePanel() {
+  document.body.classList.toggle('has-origin', !!origin);
   const panel = $('line-panel');
   const base = origin || (selectionPurpose === 'origin' ? picked : null);
   if (!base || !data) {
@@ -166,7 +171,7 @@ function selectPoint(point, move = false, keepResults = false) {
     activeRoute = null;
     $('station-search').value = '';
     $('station-search').blur();
-    $('search-results').hidden = true;
+    setSearchResultsOpen(false);
     updateSelection();
     if (move) map.setView([point.lat, point.lng], 15);
     renderStations();
@@ -185,7 +190,7 @@ function selectPoint(point, move = false, keepResults = false) {
   picked = point;
   pickedRoute = null;
   if (!keepResults) {
-    $('search-results').hidden = true;
+    setSearchResultsOpen(false);
     $('station-search').blur();
   }
   updateSelection();
@@ -343,7 +348,7 @@ function showSearch() {
   list.replaceChildren();
   const routePoints = activeRoute ? routeStations(data.points, activeRoute) : [];
   const lineMatches = routePoints.filter((point) => !query || point.name.includes(query));
-  list.hidden = !query && document.activeElement !== $('station-search');
+  setSearchResultsOpen(!!query || document.activeElement === $('station-search'));
   if (list.hidden) return;
 
   if (activeRoute) {
@@ -384,7 +389,7 @@ $('places').addEventListener('click', (event) => {
   if (!data || !button) return;
   const point = findMapPoint(data.points, button.dataset.city);
   if (point) {
-    $('search-results').hidden = true;
+    setSearchResultsOpen(false);
     map.setView([point.lat, point.lng], 13);
     status('直接點站名或圓點揀站；可拖動、放大地圖。');
   }
@@ -520,7 +525,7 @@ async function init() {
   else if (picked) map.setView([picked.lat, picked.lng], 14);
   $('station-search').disabled = false;
   map.on('moveend', () => { renderTracks(); renderStations(); });
-  map.on('click', () => { $('search-results').hidden = true; });
+  map.on('click', () => setSearchResultsOpen(false));
   updateSelection();
   renderTracks();
   renderStations();

@@ -76,6 +76,54 @@
 }
 .destination-line[hidden] { display: none; }
 
+/* Keep the real home-page iframe map full-sized on phones; scroll controls instead. */
+@media (max-width: 600px) {
+  body.embedded { overflow-y: auto; }
+  body.embedded #map { flex: 1 0 592px; min-height: 592px; }
+  body.embedded.has-origin #places { gap: 0; padding: 0; }
+  body.embedded.has-origin #places [data-city],
+  body.embedded.has-origin #locate { display: none; }
+  body.embedded.has-origin #origin-view { min-height: 30px; padding: 4px 8px; }
+  body.embedded.has-origin #map-status,
+  body.embedded.has-origin #line-panel-hint {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    min-height: 0;
+    padding: 0;
+    margin: -1px;
+    overflow: hidden;
+    clip: rect(0, 0, 0, 0);
+    white-space: nowrap;
+    border: 0;
+  }
+  body.embedded.has-origin .map-legend { display: none; }
+  body.embedded.has-origin .line-panel {
+    margin: 0;
+    padding: 0;
+    border: 0;
+    background: transparent;
+  }
+  body.embedded.has-origin .line-panel-head { gap: 6px; }
+  body.embedded.has-origin .line-panel-head strong { font-size: 13px; }
+  body.embedded.has-origin #line-chooser { min-height: 30px; padding: 2px 6px; }
+  body.embedded.has-origin.search-open #search-results {
+    position: static;
+    top: auto;
+    left: auto;
+    right: auto;
+    z-index: auto;
+    max-height: 74px;
+    margin-top: 3px;
+    box-shadow: none;
+  }
+  body.embedded.has-origin.search-open #search-results .search-group-label { padding: 5px 8px; }
+  body.embedded.has-origin.search-open #search-results button { min-height: 38px; }
+  body.embedded.has-origin .selection { padding-top: 6px; }
+  body.embedded.has-origin .selection strong { font-size: 16px; }
+  body.embedded.has-origin .map-more { margin-top: 4px; }
+}
+
 /* Fullscreen map: hide search/city tools, keep the selection footer and its two actions. */
 body.map-fullscreen .tools,
 body.map-fullscreen .map-more {

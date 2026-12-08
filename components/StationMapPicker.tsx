@@ -64,6 +64,7 @@ export default function StationMapPicker({ fixedOrigin, selection, destination, 
     return () => window.removeEventListener("message", receive);
   }, [onSelect, onClose, collapse]);
   const params = new URLSearchParams();
+  params.set("v", "selection-20261208");
   params.set("select", purpose);
   if (fixedOrigin) params.set("fixedOrigin", fixedOrigin);
   if (selection.origin && (!fixedOrigin || selection.origin.name === fixedOrigin)) {

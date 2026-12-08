@@ -1,4 +1,4 @@
-import { buildMapData, searchMapPoints, findMapPoint, distanceMeters, routeStations, isAlongLineDestination } from './map-data.js';
+import { buildMapData, searchMapPoints, findMapPoint, distanceMeters, routeStations } from './map-data.js';
 
 const params = new URLSearchParams(location.search);
 const selectionPurpose = params.get('select') === 'origin' ? 'origin' : 'destination';
@@ -13,6 +13,7 @@ function setSearchResultsOpen(open) {
 let map, data, picked = null, origin = null;
 const fixedOriginName = params.get('fixedOrigin') || null;
 let needsOriginConfirmation = false, originConfirmed = false;
+let retainedDestination = null;
 const markers = [], tracks = [];
 let trackLayer, markerLayer;
 let locating = false;
@@ -50,8 +51,9 @@ function pointWithIds(name, rawIds) {
   if (!name) return null;
   let ids = [];
   try { ids = JSON.parse(rawIds || '[]'); } catch { /* Ignore invalid optional context. */ }
-  return data.points.find((point) => point.name === name && point.ids.some((id) => ids.includes(id)))
-    || findMapPoint(data.points, name, map?.getCenter());
+  const identified = data.points.find((point) => point.name === name && point.ids.some((id) => ids.includes(id)));
+  if (identified || ids.length) return identified || null;
+  return findMapPoint(data.points, name, map?.getCenter());
 }
 
 function routeLabel(route) {
@@ -143,9 +145,9 @@ function renderLinePanel() {
 }
 
 function updateSelection() {
-  const alongLineDestination = isAlongLineDestination(origin, picked, activeRoute);
+  document.body.classList.toggle('has-picked', !!picked);
   const showOriginConfirmation = !!(picked && fixedOriginName && needsOriginConfirmation && !originConfirmed);
-  const showDestinationConfirmation = !!(picked && !alongLineDestination
+  const showDestinationConfirmation = !!(picked
     && !(selectionPurpose === 'origin' && !origin)
     && !(needsOriginConfirmation && !originConfirmed));
   $('selected-name').textContent = picked ? picked.name
@@ -165,7 +167,8 @@ function updateSelection() {
 function selectPoint(point, move = false, keepResults = false) {
   if (selectionPurpose === 'origin' && !origin && !fixedOriginName) {
     origin = point;
-    picked = null;
+    picked = retainedDestination && retainedDestination.id !== point.id ? retainedDestination : null;
+    retainedDestination = null;
     pickedRoute = null;
     originRoute = null;
     activeRoute = null;
@@ -177,14 +180,11 @@ function selectPoint(point, move = false, keepResults = false) {
     renderStations();
     renderLinePanel();
     originRoute = activeRoute;
+    updateSelection();
     showSearch();
-    status(activeRoute
+    status(picked ? `起站「${point.name}」已選；保留落車站「${picked.name}」，確認或直接點其他站。` : activeRoute
       ? `起站「${point.name}」已選；直接點${routeLabel(activeRoute)}沿線落車站。`
       : `起站「${point.name}」已選；直接點落車站，或搜尋站名。`);
-    return;
-  }
-  if (isAlongLineDestination(origin, point, activeRoute) && (!needsOriginConfirmation || originConfirmed)) {
-    finishDestinationSelection(point, activeRoute);
     return;
   }
   picked = point;
@@ -211,7 +211,7 @@ function stationMarker(point, showLabel) {
     node.append(label);
   }
   const marker = L.marker([point.lat, point.lng], {
-    icon: L.divIcon({ html: node, className: `station-marker${point.id === picked?.id ? ' picked' : ''}${point.id === origin?.id ? ' origin' : ''}`, iconSize: null, iconAnchor: [6, 6] }),
+    icon: L.divIcon({ html: node, className: `station-marker${point.id === picked?.id ? ' picked' : ''}${point.id === origin?.id ? ' origin' : ''}`, iconSize: [20, 20], iconAnchor: [10, 10] }),
     title: point.name, alt: point.name, keyboard: true, riseOnHover: true,
     zIndexOffset: point.id === picked?.id ? 1000 : 0,
   });
@@ -242,9 +242,14 @@ function renderStations() {
   const pinned = visible.filter((point) => point.id === picked?.id || point.id === origin?.id);
   const rest = visible.filter((point) => !pinned.includes(point));
   const labelBoxes = [];
+  const hitBoxes = visible.map((point) => {
+    const screen = map.latLngToContainerPoint([point.lat, point.lng]);
+    return { id: point.id, left: screen.x - 10, top: screen.y - 10, right: screen.x + 10, bottom: screen.y + 10 };
+  });
   const canLabel = (point, screen, force = false) => {
     if (!force && zoom < 13) return false;
     const box = labelBox(point, screen);
+    if (hitBoxes.some((hit) => hit.id !== point.id && boxesOverlap(box, hit))) return false;
     if (!force && labelBoxes.some((other) => boxesOverlap(box, other))) return false;
     labelBoxes.push(box);
     return true;
@@ -510,6 +515,7 @@ async function init() {
   });
   const requestedOrigin = pointWithIds(fixedOriginName || params.get('origin'), params.get('originIds'));
   const chooseNewOrigin = selectionPurpose === 'origin' && !fixedOriginName;
+  retainedDestination = chooseNewOrigin ? pointWithIds(params.get('destination'), params.get('destinationIds')) : null;
   origin = chooseNewOrigin ? null : requestedOrigin;
   picked = chooseNewOrigin ? null : pointWithIds(params.get('destination'), params.get('destinationIds'));
   if (fixedOriginName) {
